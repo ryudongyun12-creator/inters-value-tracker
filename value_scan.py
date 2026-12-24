@@ -11,6 +11,7 @@ INTERS 가치투자 트래커: 자동 갱신 실행 파일 (GitHub Actions가 �
 결과 파일
     state/value.json            전체 종목 지표 (재무는 주 1회, 주가는 매일)
     state/history/<티커>.json    최근 10년 EPS·ROE·주식 수
+    state/universe.json         마지막으로 받은 Nasdaq 종목 목록 (Nasdaq이 막힌 날 이어 씀)
     state/records.json          관점별 충족 종목과 시장 PER 기록 (주 1회)
     state/detail/<티커>.json     종목 상세
     state/detail_index.json     종목별 상세 갱신일
@@ -84,7 +85,7 @@ def run_full_scan(main):
             last[0] = frac
 
     started = time.time()
-    df, meta = sd.run_scan(progress)
+    df, meta = sd.run_scan(progress, universe_path=str(main.parent / "universe.json"))
     write_json(main, sd.export_payload(df, meta))
     history = main.parent / "history"
     alive = set(df["ticker"])
@@ -110,7 +111,7 @@ def refresh_prices(main):
     data = read_json(main)
     if not data or "guru" not in data["cols"]:
         return
-    df, meta = sd.refresh_prices(data)
+    df, meta = sd.refresh_prices(data, str(main.parent / "universe.json"))
     write_json(main, sd.export_payload(df, meta))
     log(f"주가 갱신 완료: {len(df):,}개 종목")
 

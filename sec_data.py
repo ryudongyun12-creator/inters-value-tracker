@@ -2,7 +2,7 @@
 """
 INTERS 가치투자 트래커: SEC 재무 데이터 수집과 지표 계산
 
-- 종목 목록·시가총액·주가·섹터: Nasdaq 스크리너 (막히면 SEC 목록 + Yahoo 주가로 대체)
+- 종목 목록·시가총액·주가·섹터: Nasdaq 스크리너 (막히면 마지막으로 받은 목록 + Yahoo 주가로 대체)
 - 재무 데이터: SEC XBRL "frames" API. 한 번 요청에 모든 상장사의 같은 항목이 와서 수백 번이면 전체 시장이 끝납니다.
   SEC 데이터는 미국 정부 공개 자료라 공유해도 문제가 없습니다.
 
@@ -12,6 +12,7 @@ INTERS 가치투자 트래커: SEC 재무 데이터 수집과 지표 계산
 import datetime as dt
 import gc
 import io
+import json
 import os
 import re
 import threading
@@ -29,6 +30,7 @@ import splits as sp
 # ──────────────────────────────────────────────────────────────
 # 기준값
 # ──────────────────────────────────────────────────────────────
+UNIVERSE_SEED = os.path.join(os.path.dirname(os.path.abspath(__file__)), "universe_seed.json")   # 2026-12-12 Nasdaq 목록
 MIN_CAP = 50e6            # 시총 $50M 미만 제외
 GDP_BASE = 0.05           # 저성장 기준(명목 GDP 성장률 수준), 화면에서 조정
 STALWART_CAP = 10e9       # 대형우량 시총 기준
@@ -920,6 +922,51 @@ def fetch_universe_nasdaq(min_cap=MIN_CAP):
     return df[["ticker", "name", "market_cap", "price", "gics", "industry", "foreign"]].drop_duplicates("ticker")
 
 
+def save_universe(uni, path):
+    """Nasdaq 목록을 받은 날의 종목·섹터·주식 수를 보관. 다음에 Nasdaq이 막히면 이어 씀."""
+    rows = [[r.ticker, r.name_, float(f"{r.market_cap / r.price:.7g}"), r.price, r.gics, r.industry, bool(r.foreign)]
+            for r in uni.rename(columns={"name": "name_"}).itertuples(index=False)]
+    obj = {"date": dt.datetime.now(ZoneInfo("Asia/Seoul")).strftime("%Y-%m-%d"),
+           "cols": ["ticker", "name", "shares", "price", "gics", "industry", "foreign"], "rows": rows}
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(obj, f, ensure_ascii=False, separators=(",", ":"))
+
+
+def fetch_universe_saved(path, min_cap=MIN_CAP, progress=_noop):
+    """보관한 목록에 Yahoo 새 주가를 붙임. 시가총액 = 보관한 주식 수 × 새 주가. (DataFrame, 목록 날짜)"""
+    with open(path if path and os.path.exists(path) else UNIVERSE_SEED, encoding="utf-8") as f:
+        saved = json.load(f)
+    df = pd.DataFrame(saved["rows"], columns=saved["cols"])
+    prices = fetch_prices_fallback(df["ticker"].tolist(), progress)
+    new = pd.to_numeric(df["ticker"].map(prices))
+    if new.notna().mean() < 0.8:
+        raise RuntimeError(f"Yahoo 주가를 받은 종목이 {new.notna().mean():.0%}뿐입니다")
+    # 주가가 크게 변한 종목은 목록을 받은 뒤에 분할이 있었는지 확인해 주식 수를 고침
+    moved = df.loc[np.log(new / df["price"]).abs() > sp.JUMP, "ticker"].tolist()
+    since = dt.date.fromisoformat(saved["date"])
+    factor = {t: float(np.prod([r for d, r in (ev or []) if d > since])) for t, ev in sp.fetch_many(moved).items()}
+    df["shares"] *= df["ticker"].map(factor).fillna(1.0)
+    df["price"] = new
+    df["market_cap"] = df["shares"] * df["price"]
+    df = df[(df["price"] > 0) & (df["market_cap"] >= min_cap)]
+    return df[["ticker", "name", "market_cap", "price", "gics", "industry", "foreign"]].copy(), saved["date"]
+
+
+def fetch_universe(path=None, min_cap=MIN_CAP, progress=_noop):
+    """(DataFrame, 출처, 목록 날짜). Nasdaq이 막히면 마지막으로 받은 목록을 이어 씀."""
+    try:
+        uni = fetch_universe_nasdaq(0)
+        if path:
+            save_universe(uni, path)
+        return uni[uni["market_cap"] >= min_cap].copy(), "nasdaq", None
+    except Exception as e:
+        print(f"Nasdaq 종목 목록 실패, 보관한 목록으로 진행: {type(e).__name__}: {e}", flush=True)
+    uni, date = fetch_universe_saved(path, min_cap, progress)
+    print(f"{date} 목록에 Yahoo 주가를 붙임: {len(uni):,}개 종목", flush=True)
+    return uni, "saved", date
+
+
 def fetch_sec_tickers(client):
     js = client.get_json("https://www.sec.gov/files/company_tickers_exchange.json")
     if not js:
@@ -929,7 +976,7 @@ def fetch_sec_tickers(client):
     return df
 
 
-def fetch_prices_fallback(tickers, progress=_noop):
+def fetch_prices_fallback(tickers, progress=_noop, retry=True):
     import yfinance as yf
     prices = {}
     chunk = 200
@@ -954,13 +1001,17 @@ def fetch_prices_fallback(tickers, progress=_noop):
                     prices[batch[0]] = float(c.iloc[-1])
         progress(0.80 + 0.1 * b / len(batches), f"대체 경로: 주가 받는 중 {b}/{len(batches)}")
         time.sleep(1)
+    # 한꺼번에 받을 때 빠진 종목은 한 번 더 (동시에 받다가 일부가 실패하는 일이 있음)
+    missing = [t for t in tickers if t not in prices]
+    if retry and missing and len(missing) < len(tickers):
+        prices.update(fetch_prices_fallback(missing, progress, retry=False))
     return prices
 
 
 # ──────────────────────────────────────────────────────────────
 # 전체 실행
 # ──────────────────────────────────────────────────────────────
-def run_scan(progress=_noop, today=None):
+def run_scan(progress=_noop, today=None, universe_path=None):
     started = time.time()
     client = SecClient(sec_user_agent())
 
@@ -968,10 +1019,10 @@ def run_scan(progress=_noop, today=None):
     sec_tickers = fetch_sec_tickers(client)
     cik_map = dict(zip(sec_tickers["ticker"], sec_tickers["cik"]))
     try:
-        uni = fetch_universe_nasdaq(MIN_CAP)
-        source = "nasdaq"
+        uni, source, universe_date = fetch_universe(universe_path)
     except Exception as e:
-        print(f"Nasdaq 종목 목록 실패, 대체 경로로 진행: {type(e).__name__}: {e}", flush=True)
+        print(f"보관한 목록도 쓰지 못해 SEC 목록으로 진행: {type(e).__name__}: {e}", flush=True)
+        universe_date = None
         uni = sec_tickers[sec_tickers["exchange"].isin(["Nasdaq", "NYSE", "NYSE American", "NYSE MKT"])].copy()
         uni["price"] = np.nan
         uni["market_cap"] = np.nan
@@ -1044,6 +1095,7 @@ def run_scan(progress=_noop, today=None):
         "time_kst": now.strftime("%Y-%m-%d %H:%M"),
         "timestamp": now.timestamp(),
         "source": source,
+        "universe_date": universe_date,
         "universe": int(len(uni)),
         "evaluated": int(len(df)),
         "minutes": round((time.time() - started) / 60, 1),
@@ -1055,16 +1107,18 @@ def run_scan(progress=_noop, today=None):
     return df, meta
 
 
-def refresh_prices(payload):
+def refresh_prices(payload, universe_path=None):
     """재무 자료는 그대로 두고 주가와 시가총액만 새로 받아 지표를 다시 계산. (DataFrame, meta)"""
     df = pd.DataFrame(payload["rows"], columns=payload["cols"])
-    uni = fetch_universe_nasdaq(0).set_index("ticker")
+    uni, source, universe_date = fetch_universe(universe_path, 0)
+    uni = uni.set_index("ticker")
     hit = df["ticker"].isin(uni.index)
     if hit.mean() < 0.8:
         raise RuntimeError(f"새 주가를 받은 종목이 {hit.mean():.0%}뿐입니다")
     for c in ("price", "market_cap"):
         df[c] = pd.to_numeric(df["ticker"].map(uni[c])).where(hit).fillna(pd.to_numeric(df[c]))
     meta = dict(payload["meta"])
+    meta["source"], meta["universe_date"] = source, universe_date
     meta["tnx"] = treasury_yield() or meta.get("tnx")
     meta["market"] = add_valuation(df, meta["tnx"])
     meta["price_time"] = dt.datetime.now(ZoneInfo("Asia/Seoul")).strftime("%Y-%m-%d %H:%M")
