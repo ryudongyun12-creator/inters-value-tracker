@@ -890,6 +890,25 @@ def treasury_yield():
 # ──────────────────────────────────────────────────────────────
 # 종목 목록
 # ──────────────────────────────────────────────────────────────
+# 보통주가 아닌 증권. 회사 전체 이익으로 PER을 계산하면 엉뚱하게 싸 보이므로 목록에서 뺌
+NOT_COMMON = re.compile(r"\bpreferred\b|\bpreferre|\bnotes?\b|\bdebentures?\b|\bsubordinated\b|\bbonds?\b|\bwarrants?\b|contingent value|"
+                        r"tangible equity|corporate units|equity units|depository shares$|\d%", re.I)
+# 이름에 표시가 없고 티커로도 구분되지 않는 우선주·채권 (같은 회사의 보통주가 따로 있는지 보고 고름)
+NOT_COMMON_TICKERS = set("CCZ HTFC RWTN MITN AQNB SAY MFAO CHAD CIMN JSM PMTU SATA STRC HCXY TRNZ PPLC FGN SCCD BMNP ABXL".split())
+
+
+def drop_non_common(uni, cik_map=None):
+    """우선주, 채권, 워런트, 유닛을 뺌. Nasdaq 다섯 글자 티커는 끝 글자가 증권 종류를 뜻함 (P·O·N·M·L·Z 등)."""
+    t = uni["ticker"]
+    name = uni["name"].fillna("").str.replace("American Depository Shares", "ADS", case=False)
+    bad = name.str.contains(NOT_COMMON) | t.isin(NOT_COMMON_TICKERS)
+    if cik_map is not None:
+        cik = t.map(cik_map)
+        shared = cik.notna() & cik.duplicated(keep=False)       # 같은 회사의 다른 티커가 있을 때만 끝 글자로 판단
+        bad |= shared & t.str.fullmatch(r"[A-Z]{4}[GHILMNOPRTUWZ]") & (t != "GOOGL")      # GOOGL은 보통주(클래스 A)
+    return uni[~bad]
+
+
 def fetch_universe_nasdaq(min_cap=MIN_CAP):
     for attempt in range(3):   # 가끔 응답하지 않으므로 잠시 쉬고 다시 시도
         try:
@@ -1031,7 +1050,7 @@ def run_scan(progress=_noop, today=None, universe_path=None):
         uni["foreign"] = False
         source = "fallback"
     uni["cik"] = uni["ticker"].map(cik_map)
-    uni = uni[uni["cik"].notna()].copy()
+    uni = drop_non_common(uni[uni["cik"].notna()], cik_map).copy()
 
     frame, series = fetch_frames(client, set(uni["cik"].astype(int)), progress, today=today)
 
@@ -1110,6 +1129,7 @@ def run_scan(progress=_noop, today=None, universe_path=None):
 def refresh_prices(payload, universe_path=None):
     """재무 자료는 그대로 두고 주가와 시가총액만 새로 받아 지표를 다시 계산. (DataFrame, meta)"""
     df = pd.DataFrame(payload["rows"], columns=payload["cols"])
+    df = drop_non_common(df, dict(zip(df["ticker"], df["cik"]))).reset_index(drop=True)
     uni, source, universe_date = fetch_universe(universe_path, 0)
     uni = uni.set_index("ticker")
     hit = df["ticker"].isin(uni.index)
@@ -1118,6 +1138,7 @@ def refresh_prices(payload, universe_path=None):
     for c in ("price", "market_cap"):
         df[c] = pd.to_numeric(df["ticker"].map(uni[c])).where(hit).fillna(pd.to_numeric(df[c]))
     meta = dict(payload["meta"])
+    meta["evaluated"] = len(df)
     meta["source"], meta["universe_date"] = source, universe_date
     meta["tnx"] = treasury_yield() or meta.get("tnx")
     meta["market"] = add_valuation(df, meta["tnx"])
