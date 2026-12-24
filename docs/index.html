@@ -121,6 +121,8 @@ th[aria-sort="ascending"] button::after{content:" ↑"}
 .why{background:var(--accent-soft);border-radius:10px;padding:12px 14px;margin:14px 0 0;font-size:14px}
 .whycell{min-width:300px;color:var(--muted);line-height:1.5}
 .whycell b{color:var(--ink);margin-right:7px}
+.why + .dtable{margin-top:14px}
+.pts{font-weight:700;white-space:nowrap}
 .dtable td.wrapcell{white-space:normal;min-width:190px}
 .range{position:relative;height:44px;margin:26px 6px 34px;border-bottom:2px solid var(--line)}
 .range i{position:absolute;bottom:-2px;height:10px;background:var(--accent);opacity:.35;border-radius:5px 5px 0 0;min-width:4px}
@@ -148,6 +150,7 @@ footer{margin-top:18px;color:var(--muted);font-size:12.5px}
   .dtable.guru td:nth-child(1){grid-area:1/1;font-weight:650} .dtable.guru td:nth-child(4){grid-area:1/2}
   .dtable.guru td:nth-child(2){grid-area:2/1/3/3} .dtable.guru td:nth-child(3){grid-area:3/1/4/3} .dtable.guru td:nth-child(5){grid-area:4/1/5/3}
   .dtable.guru td:nth-child(2)::before{content:"이 종목 "} .dtable.guru td:nth-child(3)::before{content:"기준값 "}
+  .dtable.score td:nth-child(3)::before{content:"위치 "}
   .dtable.guru td:nth-child(-n+3)::before{color:var(--muted)} .whycell{min-width:0}
   #detail{padding:16px}
 }
@@ -200,15 +203,16 @@ footer{margin-top:18px;color:var(--muted);font-size:12.5px}
       <summary>지표 설명과 데이터 출처</summary>
       <ul>
         <li><b>린치 분류</b>: 이름은 린치의 분류에서 왔지만 시총 $10B 경계와 중간 성장은 이 사이트가 정했습니다. 최근 회계연도 EPS의 3년(없으면 2년) 연평균 성장률로 나눕니다. 저성장은 기준 이하, 대형우량은 기준 초과 20% 미만이면서 시총 $10B 이상, 중간 성장은 같은 성장률에 시총 $10B 미만, 고성장은 20% 이상입니다. 적자이거나 성장률을 계산할 수 없으면 분류 불가입니다.</li>
+        <li><b>분류 점수</b>: 저성장, 대형우량, 중간 성장, 고성장마다 채점 항목과 배점이 다르고, 같은 분류에 속한 종목끼리만 비교합니다. 배점은 이 사이트가 정했고 과거 수익률로 검증하지 않았습니다. 분류 불가 종목은 비교할 분류가 없어 점수가 없습니다. 저성장 기준을 바꾸면 분류와 점수도 다시 계산됩니다.</li>
         <li><b>경기순환</b>: 린치가 예로 든 자동차, 항공, 철강, 화학, 금속, 석유, 제지, 주택건설 업종에 붙는 보조 태그입니다.</li>
         <li><b>EPS·매출 증가율</b>: 최근 분기의 전년 동기 대비 증가율입니다. 4분기는 연간에서 1~3분기를 빼서 계산합니다.</li>
-        <li><b>대가 관점</b>: 관점마다 기준을 하나씩 따로 판정하고 점수를 합치지 않습니다. 모든 기준을 충족해야 그 관점을 충족한 것으로 봅니다. 기준값마다 누가 정했는지와 이유를 표에 적었습니다. '이 사이트'라고 적힌 값은 대가가 숫자를 제시하지 않았거나 자료가 모자라 이 사이트를 만들면서 정한 값입니다.</li>
+        <li><b>대가 관점</b>: 관점마다 기준을 하나씩 따로 판정합니다. 분류 점수와는 별개입니다. 모든 기준을 충족해야 그 관점을 충족한 것으로 봅니다. 기준값마다 누가 정했는지와 이유를 표에 적었습니다. '이 사이트'라고 적힌 값은 대가가 숫자를 제시하지 않았거나 자료가 모자라 이 사이트를 만들면서 정한 값입니다.</li>
         <li><b>출처 확인 범위</b>: 버핏의 1986년 주주서한과 인수 기준, 피오트로스키 논문은 원문으로 확인했습니다. 린치, 그레이엄, 그린블라트, 네프의 책은 원문을 보지 못했고 책을 인용하거나 요약한 글로 확인했습니다. 버핏의 1987년 주주서한은 다른 사이트에 옮겨 실린 글로 확인했습니다.</li>
         <li><b>경고와 체크리스트</b>: 옆에 적힌 숫자 경계는 따로 출처를 적지 않았으면 이 사이트가 정한 값입니다.</li>
         <li><b>액면분할</b>: 순이익 ÷ EPS로 구한 주식 수와 Yahoo 분할 기록을 맞춰 옛 EPS를 지금 주식 수 기준으로 바꿉니다.</li>
         <li><b>PER</b>: 최근에 받은 주가 ÷ 최근 4개 분기 EPS 합입니다. <b>PEG</b>는 PER ÷ EPS 연평균 성장률(%), <b>린치 비율</b>은 (성장률 + 배당수익률) ÷ PER입니다.</li>
         <li><b>재무 데이터</b>: SEC XBRL 공시로 일주일에 한 번 새로 계산합니다. 주가와 시가총액, PER은 매일 새로 계산합니다. 미국 회계기준으로 공시하지 않는 해외 기업(20-F 제출 기업 등)은 재무 지표가 비어 있을 수 있습니다.</li>
-        <li><b>종목 목록·시가총액·주가·섹터</b>: Nasdaq 스크리너. 섹터는 GICS 11개 섹터로 매핑한 값입니다.</li>
+        <li><b>종목 목록·시가총액·주가·섹터</b>: Nasdaq 스크리너. 우선주, 채권, 워런트는 회사 전체 이익으로 PER을 계산하면 틀리므로 뺍니다. 섹터는 GICS 11개 섹터로 매핑한 값입니다.</li>
         <li><b>내부자 거래</b>: SEC 문서 탭에서 공시 원문으로 연결합니다.</li>
         <li>잭스 랭크는 약관상 재배포가 금지되어 있어 '잭스에서 보기' 링크로 제공합니다.</li>
       </ul>
@@ -228,7 +232,7 @@ const TIERS = ["초대형","대형","중형","소형","초소형"];
 const TIER_HINT = {"초대형":"$200B 이상","대형":"$10B~200B","중형":"$2B~10B","소형":"$300M~2B","초소형":"$50M~300M"};
 const PAGE = 200;
 const S = {rows:[], meta:null, gdp:0.05, cls:new Set(), tiers:new Set(), sectors:new Set(), q:"",
-  peg:false, bb:false, profit:false, clean:false, sort:"market_cap", dir:-1, limit:PAGE, sel:null, tab:"guru", detailCache:{}, filingCache:{}, historyCache:{}, lens:null, pass:false};
+  peg:false, bb:false, profit:false, clean:false, sort:"market_cap", dir:-1, limit:PAGE, sel:null, tab:"score", detailCache:{}, filingCache:{}, historyCache:{}, lens:null, pass:false};
 const $ = id => document.getElementById(id);
 
 // ───────── 숫자 도우미 ─────────
@@ -297,7 +301,7 @@ const critText = (c, r, s) => c.flag ? STATE[s] : s === "X" ? "-" : c.show ? c.s
 function lensCols(){
   const L = LENSES.find(x => x.id === S.lens);
   if (!L) return COLS;
-  return [COLS[0], COLS[2], COLS[3], {key:"_cnt", label:"충족 기준", num:true, lens:L},
+  return [...["ticker", "market_cap", "gics_ko"].map(k => COLS.find(c => c.key === k)), {key:"_cnt", label:"충족 기준", num:true, lens:L},
     ...L.crits.map((c, i) => ({key:"_c" + i, label:c.s, num:true, help:`${c.t}: ${c.rule}\n기준값을 정한 곳: ${c.by}. ${c.why}`, crit:c, i, lens:L}))];
 }
 function setLens(id){
@@ -470,11 +474,127 @@ function warningsFor(r){
 }
 function classifyAll(){
   S.rows.forEach(r => { r.cls = lynchClass(r); r.warnings = warningsFor(r); r.wc = r.warnings.length; });
+  scoreAll();
+}
+
+// ───────── 분류별 점수 (같은 분류에 속한 종목끼리만 비교, 100점 만점) ─────────
+// 항목 점수 = 배점 × (1 − 이 종목보다 나은 종목 비율). w 배점, val 큰 값이 좋음, zero 순위와 관계없이 0점, sane 벗어나면 자료 오류로 봄
+const MIN_WEIGHT = 70;    // 채점할 수 있는 항목의 배점 합이 이보다 작으면 점수를 내지 않음
+const isFin = r => r.gics_ko === "금융", noDiv = r => !(v(r.dps) > 0);
+const saneIn = (a, b) => x => x >= a && x <= b;
+const ITEM = {
+  yield: {t:"배당수익률", val:r => v(r.div_yield), show:r => pct(r.div_yield), zero:noDiv, sane:saneIn(0, 0.25)},
+  streak: {t:"연속으로 배당을 늘린 해", val:r => v(r.div_streak), show:r => (r.div_streak || 0) + "년", zero:r => !(v(r.div_streak) > 0)},
+  payout: {t:"배당성향 (이익 중 배당 비율, 낮을수록 좋음)", val:r => -v(r.payout), show:r => noDiv(r) ? "배당 없음" : pct(r.payout), zero:noDiv},
+  indPer: {t:"업종 중앙값 대비 PER (낮을수록 좋음)", val:r => -v(r.per_vs_industry), show:r => x2(r.per_vs_industry), sane:x => x <= -0.05},
+  debt: {t:"부채 ÷ (부채 + 자본) (낮을수록 좋음)", val:r => -v(r.debt_share), show:r => pct(r.debt_share), skip:isFin},
+  growth: {t:"EPS 연평균 성장률", val:r => v(r.eps_cagr), show:r => pct(r.eps_cagr, true)},
+  lynch: {t:"린치 비율: (성장률 + 배당수익률) ÷ PER", val:r => v(r.lynch_ratio), show:r => num(r.lynch_ratio), sane:(x, r) => v(r.per) >= 1 && v(r.div_yield) <= 0.25},
+  keep: {t:"최근 1년 성장률이 장기 성장률에 못 미친 폭", val:r => Math.min(0, v(r.eps_ttm_growth) - v(r.eps_cagr)),
+    show:r => `최근 ${pct(r.eps_ttm_growth)}, 장기 ${pct(r.eps_cagr)}`},
+  steady: {t:"EPS가 전년보다 줄어든 해 비율 (낮을수록 좋음)", val:r => v(r.eps_years) >= 5 ? -v(r.eps_down) / (r.eps_years - 1) : NaN,
+    show:r => v(r.eps_years) >= 5 ? `${r.eps_years - 1}번 중 ${r.eps_down}번` : `실적 자료 ${r.eps_years || 0}년뿐`},
+  fcf: {t:"잉여현금흐름 ÷ 시가총액", val:r => v(r.fcf_yield), show:r => pct(r.fcf_yield), skip:isFin, sane:saneIn(-1, 1)},
+  capPeg: {t:"PER ÷ 성장률 (성장률은 25%까지만 인정, 낮을수록 좋음)", val:r => -v(r.per) / (Math.min(0.25, v(r.eps_cagr)) * 100), show:r => num(v(r.per) / (Math.min(0.25, v(r.eps_cagr)) * 100)), sane:(x, r) => v(r.per) >= 1},
+  range: {t:"EPS 성장률이 25%를 넘은 폭 (작을수록 좋음)", val:r => -Math.max(0, v(r.eps_cagr) - 0.25), show:r => `성장률 ${pct(r.eps_cagr)}`},
+  stage: {t:"매출 증가 속도 변화", val:r => ({"둔화":0,"유지":1,"가속":2})[r.stage] ?? NaN, show:r => r.stage || "-", zero:r => r.stage === "둔화"},
+  sales: {t:"최근 1년 매출 증가율", val:r => v(r.rev_ttm_growth), show:r => pct(r.rev_ttm_growth, true), sane:x => x <= 10},
+};
+const SCORES = {
+  "저성장": {about:"린치는 저성장주를 배당 때문에 사는 종목으로 봤습니다. 그래서 배당 세 항목에 60점을 주었습니다.", items:[
+    ["yield", 25, "배당이 이 분류를 사는 가장 큰 이유라 가장 높은 배점을 주었습니다. 배당이 없으면 0점입니다."],
+    ["streak", 20, "린치는 배당을 꾸준히 주고 올려 왔는지 보라고 했습니다. 한 해도 늘리지 않았으면 0점입니다."],
+    ["payout", 15, "린치는 배당성향이 낮으면 어려운 때에도 배당을 지킬 여유가 있다고 했습니다. 배당이 없으면 0점입니다."],
+    ["indPer", 15, "린치는 모든 종목에서 같은 업종보다 PER이 높은지 낮은지 보라고 했습니다."],
+    ["debt", 15, "린치는 재무상태가 튼튼한지 보라고 했습니다. 빚이 많으면 배당부터 줄이기 쉽습니다."],
+    ["growth", 10, "린치의 항목이 아닙니다. 이 분류에는 이익이 줄어드는 회사도 들어 있어, 덜 줄거나 조금이라도 느는 회사를 가려내려고 넣었습니다."]]},
+  "대형우량": {about:"린치는 대형우량주에서 가장 중요한 것은 가격이고, PER로 비싸게 사는지 알 수 있다고 했습니다. 그래서 가격 두 항목에 45점을 주었습니다.", items:[
+    ["indPer", 25, "린치가 이 분류에서 핵심으로 꼽은 가격을 같은 업종과 비교합니다."],
+    ["lynch", 20, "린치가 쓴 계산식입니다. 성장과 배당에 비해 주가가 싼지 봅니다."],
+    ["keep", 20, "린치는 장기 성장률이 최근에도 유지되는지 보라고 했습니다. 장기 성장률 이상이면 만점입니다."],
+    ["steady", 15, "린치는 과거 불황 때 어떻게 버텼는지 보라고 했습니다. 이 사이트는 이익이 줄어든 해가 얼마나 잦았는지로 대신합니다."],
+    ["debt", 10, "린치는 재무상태가 튼튼한지 보라고 했습니다."],
+    ["fcf", 10, "린치의 분류별 점검표에는 없습니다. 이익이 실제 현금으로 남는지 보려고 넣었습니다."]]},
+  "중간 성장": {about:"린치에게는 없는 분류입니다. 성장률은 대형우량주와 같지만 시가총액이 $10B보다 작은 회사라, 대형우량주 항목을 쓰되 작은 회사에 더 위험한 부채의 배점을 높였습니다.", items:[
+    ["lynch", 25, "린치가 쓴 계산식입니다. 업종 안 비교보다 성장에 비한 가격을 더 크게 봤습니다."],
+    ["keep", 20, "린치가 대형우량주에서 보라고 한 항목입니다. 최근 성장률이 장기 성장률 이상이면 만점입니다."],
+    ["indPer", 15, "린치는 모든 종목에서 같은 업종보다 PER이 높은지 낮은지 보라고 했습니다."],
+    ["steady", 15, "작은 회사는 실적이 들쭉날쭉하기 쉬워 이익이 줄어든 해가 얼마나 잦았는지 봅니다."],
+    ["debt", 15, "작은 회사는 어려울 때 돈을 새로 빌리기 힘들어 대형우량주보다 5점 높였습니다."],
+    ["fcf", 10, "린치의 분류별 점검표에는 없습니다. 이익이 실제 현금으로 남는지 보려고 넣었습니다."]]},
+  "고성장": {about:"린치는 고성장주에서 성장률이 20~25%인지, PER이 성장률 근처인지, 확장이 빨라지는지 보라고 했습니다. 이 세 항목에 65점을 주었습니다.", items:[
+    ["capPeg", 30, "린치는 PER이 성장률과 비슷하거나 낮은지 보라고 했습니다. 적자에 가까웠던 해와 비교하면 성장률이 수백 %로 나와 무조건 싸 보이므로, 25%까지만 인정합니다."],
+    ["range", 20, "린치는 20~25%를 가장 좋아하고 25%를 넘으면 경계했습니다. 25% 이하면 만점이고 많이 넘을수록 깎입니다."],
+    ["stage", 15, "린치는 확장이 빨라지는지 느려지는지 보라고 했습니다. 최근 2개 분기 매출 증가율이 그 전 2개 분기보다 5%p 넘게 낮으면 0점입니다."],
+    ["sales", 15, "린치의 항목이 아닙니다. 비용을 줄여서가 아니라 매출이 늘어서 이익이 늘었는지 보려고 넣었습니다."],
+    ["debt", 10, "린치는 재무상태가 튼튼한지 보라고 했습니다."],
+    ["fcf", 10, "린치의 분류별 점검표에는 없습니다. 이익이 실제 현금으로 남는지 보려고 넣었습니다."]]},
+};
+const x2 = x => ok(x) ? num(x) + "배" : "-";
+function scoreAll(){
+  S.rows.forEach(r => { r.score = NaN; r.rank = NaN; r.scoreItems = null; });
+  S.classSize = {};
+  Object.entries(SCORES).forEach(([cls, {items}]) => {
+    const peers = S.rows.filter(r => r.cls === cls);
+    peers.forEach(r => r.scoreItems = []);
+    items.forEach(([id, w]) => {
+      const it = ITEM[id];
+      const vals = peers.map(r => { if (it.skip && it.skip(r)) return NaN; if (it.zero && it.zero(r)) return -Infinity;
+        const x = it.val(r); return ok(x) && (!it.sane || it.sane(x, r)) ? x : NaN; });
+      const sorted = vals.filter(ok).sort((a, b) => b - a), firstAt = new Map();
+      sorted.forEach((x, i) => { if (!firstAt.has(x)) firstAt.set(x, i); });      // 나보다 나은 종목 수
+      const n = sorted.length;
+      peers.forEach((r, i) => { const x = vals[i];
+        if (!ok(x)) { r.scoreItems.push({id, w, pts:NaN, why:it.skip && it.skip(r) ? "금융회사는 채점하지 않음" : ok(it.val(r)) ? "값이 정상 범위를 벗어나 자료 오류로 보고 뺌" : "자료 없음"}); return; }
+        const better = firstAt.get(x), p = x === -Infinity ? 0 : n > 1 ? 1 - better / (n - 1) : 1;
+        r.scoreItems.push({id, w, pts:w * p, better, n, zero:x === -Infinity}); });
+    });
+    peers.forEach(r => { const g = r.scoreItems.filter(x => ok(x.pts)), w = g.reduce((a, x) => a + x.w, 0);
+      r.scoreWeight = w; if (w >= MIN_WEIGHT) r.score = g.reduce((a, x) => a + x.pts, 0) / w * 100; });
+    const list = peers.filter(r => ok(r.score)).sort((a, b) => b.score - a.score);
+    list.forEach((r, i) => r.rank = i && list[i - 1].score === r.score ? list[i - 1].rank : i + 1);
+    S.classSize[cls] = list.length;
+  });
+}
+function scorePanel(panel, r){
+  const def = SCORES[r.cls];
+  if (!def) { panel.appendChild(el("p", "note", v(r.eps_ttm) > 0
+    ? "점수가 없습니다. 3년(또는 2년) 전에 적자였거나 EPS 자료가 없어 성장률을 계산할 수 없고, 그래서 린치 분류가 정해지지 않았습니다. 점수는 같은 분류끼리만 비교합니다."
+    : "점수가 없습니다. 최근 4개 분기 합계가 적자이거나 자료가 없어 린치 분류가 정해지지 않았습니다. 점수는 같은 분류끼리만 비교합니다.")); return; }
+  const n = S.classSize[r.cls], tiles = el("div", "tiles");
+  tiles.append(tile(`${r.cls} 점수`, ok(r.score) ? Math.round(r.score) + "점" : "없음", ok(r.score) ? "100점 만점" : `채점할 수 있는 항목이 ${MIN_WEIGHT}점어치가 안 됨`),
+    tile(`${r.cls} 안에서의 순위`, ok(r.rank) ? `${r.rank.toLocaleString()}위` : "-", `점수가 있는 ${r.cls} 종목 ${n.toLocaleString()}개 중`),
+    tile("채점한 항목", `${r.scoreWeight}점어치`, r.scoreWeight < 100 ? "나머지는 빼고 100점으로 환산" : "모든 항목을 채점"));
+  panel.appendChild(tiles);
+  const got = r.scoreItems.filter(x => ok(x.pts)).map(x => ({...x, p:x.pts / x.w})).sort((a, b) => b.p - a.p);
+  if (ok(r.score)) {
+    const line = x => { const it = ITEM[x.id]; return `${it.t.replace(/ \(.*낮을수록 좋음\)| \(작을수록 좋음\)/, "")} ${it.show(r)} (${num(x.pts, 1)}/${x.w}점)`; };
+    const why = el("div", "why"), up = got.filter(x => x.p >= 0.7).slice(0, 2), dn = got.filter(x => x.p < 0.4).reverse().slice(0, 2);
+    if (up.length) why.appendChild(el("div", null, "점수를 올린 항목: " + up.map(line).join(", ")));
+    if (dn.length) why.appendChild(el("div", null, "점수를 깎은 항목: " + dn.map(line).join(", ")));
+    why.appendChild(el("div", null, def.about)); panel.appendChild(why);
+  }
+  const t = table(["항목", "이 종목의 값", `${r.cls} 종목 안에서의 위치`, "점수", "이 항목을 넣은 이유"], r.scoreItems.map((x, i) => [ITEM[x.id].t, ITEM[x.id].show(r),
+    !ok(x.pts) ? x.why : x.zero ? "순위와 관계없이 0점" : `${x.n.toLocaleString()}개 중 더 나은 종목 ${x.better.toLocaleString()}개`,
+    el("span", "pts", ok(x.pts) ? `${num(x.pts, 1)} / ${x.w}` : `- / ${x.w}`), el("div", "whycell", def.items[i][2])]));
+  t.classList.add("guru", "score"); t.querySelectorAll("tbody td:not(:nth-child(4))").forEach(td => td.classList.add("wrapcell"));
+  panel.appendChild(t);
+  panel.appendChild(el("p", "note", "항목 점수는 배점에서 이 종목보다 나은 종목의 비율만큼 깎은 값입니다. 예를 들어 배점이 20점이고 나은 종목이 10%면 18점입니다. 같은 분류끼리 비교한 점수라 저성장 90점과 고성장 80점을 서로 견줄 수는 없습니다."));
+  const src = el("p", "note", "배점은 모두 이 사이트가 정했고, 과거 수익률로 검증하지 않았습니다. 린치가 분류마다 보라고 한 항목은 ");
+  src.append(outLink("책의 점검표를 옮긴 글", "https://www.valuewalk.com/peter-lynch-final-checklist/"), "에서, 린치 비율은 ", outLink("책의 숫자를 정리한 글", "https://www.gurufocus.com/news/383596/the-most-important-numbers-according-to-peter-lynch"), "에서 확인했습니다. 책 원문은 보지 못했습니다.");
+  panel.appendChild(src);
+  if (r.cyclical) panel.appendChild(el("p", "note", "경기순환 업종입니다. 이익이 가장 좋은 때 PER이 낮아 보여 점수가 실제보다 높을 수 있습니다."));
+  if (r.split_unknown || r.foreign) panel.appendChild(el("p", "note", r.foreign ? "해외 기업은 해마다 EPS 단위나 통화가 다를 수 있어 성장률과 점수가 틀릴 수 있습니다." : "액면분할 기록을 확인하지 못해 성장률과 점수가 틀릴 수 있습니다."));
+  panel.appendChild(el("h3", null, `${r.cls} 상위 10개`));
+  const top = S.rows.filter(x => x.cls === r.cls && ok(x.rank)).sort((a, b) => a.rank - b.rank).slice(0, 10);
+  panel.appendChild(table(["순위", "종목", "점수", "시가총액"], top.map(x => { const b = el("button", "linkbtn", `${x.ticker} ${x.name}`); b.type = "button"; b.addEventListener("click", () => select(x.ticker, true));
+    return [x.rank + "위", b, Math.round(x.score) + "점", money(x.market_cap)]; }), {num:[2, 3]}));
 }
 
 // ───────── 표 ─────────
 const COLS = [
-  {key:"ticker", label:"종목"}, {key:"cls", label:"린치 분류"}, {key:"market_cap", label:"시가총액", num:true},
+  {key:"ticker", label:"종목"}, {key:"cls", label:"린치 분류"}, {key:"score", label:"분류 점수", num:true, help:"같은 린치 분류에 속한 종목끼리만 비교한 100점 만점 점수. 분류가 다른 종목의 점수와는 견줄 수 없습니다"},
+  {key:"market_cap", label:"시가총액", num:true},
   {key:"gics_ko", label:"섹터"}, {key:"per", label:"PER", num:true, f:x => num(x, 1)},
   {key:"peg", label:"PEG", num:true, f:x => num(x, 2), help:"PER ÷ EPS 연평균 성장률(%). 1 이하면 성장 대비 싸다는 뜻"},
   {key:"eps_q_growth", label:"EPS 증가율", num:true, f:x => pct(x, true), help:"최근 분기 EPS, 전년 동기 대비"},
@@ -518,14 +638,14 @@ function filtered(){
   });
   return out;
 }
-function chips(rowId, items, set, hint, colorOf){
+function chips(rowId, items, set, hint, after){
   const row = $(rowId); row.querySelectorAll(".chip").forEach(c => c.remove());
   items.forEach(([key, count]) => {
     const b = el("button", "chip"); b.type = "button";
     b.setAttribute("aria-pressed", set.has(key) ? "true" : "false");
     if (hint && hint[key]) b.title = hint[key];
     b.append(key); b.appendChild(el("small", null, count.toLocaleString()));
-    b.addEventListener("click", () => { set.has(key) ? set.delete(key) : set.add(key); S.limit = PAGE; renderAll(); });
+    b.addEventListener("click", () => { set.has(key) ? set.delete(key) : set.add(key); S.limit = PAGE; if (after) after(); renderAll(); });
     row.appendChild(b);
   });
 }
@@ -538,7 +658,10 @@ function renderCounts(){
   });
   bar.hidden = false;
   const by = key => { const m = new Map(); S.rows.forEach(r => { if (r[key]) m.set(r[key], (m.get(r[key]) || 0) + 1); }); return m; };
-  chips("clsRow", CLASSES.map(c => [c, cnt[c] || 0]).concat([["경기순환", S.rows.filter(r => r.cyclical).length]]), S.cls);
+  chips("clsRow", CLASSES.map(c => [c, cnt[c] || 0]).concat([["경기순환", S.rows.filter(r => r.cyclical).length]]), S.cls, null, () => {
+    // 점수가 있는 분류 하나만 고르면 점수순, 아니면 시가총액순
+    if (S.lens) return; const only = [...S.cls].filter(c => c !== "경기순환");
+    S.sort = only.length === 1 && SCORES[only[0]] ? "score" : "market_cap"; S.dir = -1; head(); });
   const tc = by("tier"); chips("tierRow", TIERS.filter(t => tc.has(t)).map(t => [t, tc.get(t)]), S.tiers, TIER_HINT);
   const sc = by("gics_ko"); chips("secRow", [...sc.entries()].sort((a, b) => b[1] - a[1]), S.sectors);
 }
@@ -559,6 +682,7 @@ function renderTable(){
       if (c.key === "ticker") { td.className = "tk"; td.append(r.ticker); const n = el("span", "nm", r.name); n.title = r.name; td.appendChild(n); }
       else if (c.key === "cls") { const s = el("span", "cls", r.cls); s.style.setProperty("--c", `var(${CLASS_COLOR[r.cls]})`); td.appendChild(s);
         if (r.cyclical) { td.append(" "); td.appendChild(el("span", "tag", "경기순환")); } }
+      else if (c.key === "score") { if (ok(r.score)) { td.append(el("b", null, Math.round(r.score) + "점")); td.appendChild(el("span", "nm", `${r.rank.toLocaleString()}위`)); } else td.textContent = "-"; }
       else if (c.key === "market_cap") { td.appendChild(el("span", "tag", r.tier)); td.append(" " + money(r.market_cap)); }
       else if (c.key === "_cnt") { const m = marks(r, c.lens); td.textContent = applicable(m) ? `${passed(m)}/${applicable(m)}` : "해당 없음"; }
       else if (c.crit) { const s = marks(r, c.lens)[c.i]; if (!c.crit.flag && s !== "X") td.append(c.crit.f(c.crit.val(r)));
@@ -761,7 +885,7 @@ async function renderDetail(){
     if (a) links.prepend(outLink(`최근 연차보고서 (${a.period})`, a.url));
   });
 
-  const tabs = [["guru","대가 판정"],[0,"실적"],["value","가격과 가치"],[2,"가치평가·재무"],[1,"애널리스트"],[3,"주주환원·수급"],[4,"체크리스트"],[5,"SEC 문서"]]
+  const tabs = [["score","분류 점수"],["guru","대가 판정"],[0,"실적"],["value","가격과 가치"],[2,"가치평가·재무"],[1,"애널리스트"],[3,"주주환원·수급"],[4,"체크리스트"],[5,"SEC 문서"]]
     .filter(([i]) => i !== 1 || showYahoo())
     .map(([i, t]) => [i, i === 3 && !showYahoo() ? "주주환원" : t]);
   const bar = el("div", "tabs"); bar.setAttribute("role", "tablist");
@@ -776,6 +900,7 @@ async function renderDetail(){
   panel.innerHTML = "";
   const dnote = !showYahoo() ? "" : d ? `애널리스트·내부자 데이터: Yahoo Finance (${d.fetched} 수집)` : "이 종목의 애널리스트·내부자 데이터는 아직 수집되지 않았습니다. 매일 일부 종목씩 받고 있어 며칠 안에 채워집니다.";
 
+  if (S.tab === "score") scorePanel(panel, r);
   if (S.tab === "guru") {
     guruPanel(panel, r);
     panel.appendChild(el("p", "note", `재무 기준일 ${r.data_end || "-"}. 충족은 위 표의 숫자 조건에 맞는다는 뜻일 뿐이고, 사업 전망이나 경영진은 보지 않았습니다.` + (r.split_fixed ? ` 액면분할을 반영해 옛 EPS ${r.split_fixed}개를 지금 주식 수 기준으로 바꿨습니다.` : "")));
@@ -911,7 +1036,7 @@ async function renderDetail(){
 // ───────── CSV ─────────
 function downloadCsv(){
   const view = filtered();
-  const cols = [["ticker","티커"],["name","종목명"],["cls","린치 분류"],["tier","시총 분류"],["market_cap","시가총액($)"],["gics_ko","섹터"],
+  const cols = [["ticker","티커"],["name","종목명"],["cls","린치 분류"],[r => ok(r.score) ? Math.round(r.score) : null,"분류 점수(100점)"],["rank","분류 안 순위"],["tier","시총 분류"],["market_cap","시가총액($)"],["gics_ko","섹터"],
     ["industry","산업"],["price","주가"],["per","PER"],["peg","PEG"],["lynch_ratio","린치 비율"],["eps_cagr","EPS 연평균 성장률"],
     ["eps_q_growth","EPS 증가율(최근 분기)"],["rev_q_growth","매출 증가율(최근 분기)"],["fcf_yield","FCF 수익률"],["buyback_yield","자사주 매입 수익률"],
     ["shares_change","주식 수 변화"],["div_yield","배당수익률"],["payout","배당성향"],["div_streak","연속 배당 증가(년)"],
