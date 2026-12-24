@@ -10,7 +10,7 @@ import datetime as dt
 
 import numpy as np
 
-GRAHAM_CAP = 2e9          # 그레이엄 규모 기준 (원문은 '충분한 규모'라고만 해서 여기서 정한 값)
+GRAHAM_CAP = 2e9          # 그레이엄 규모 기준 (원래 수치는 연 매출 1억 달러. 해설자 츠바이크가 제안한 시가총액 20억 달러)
 BUFFETT_DEBT = 0.5        # 버핏 부채 비중 상한 (원문은 '부채가 거의 없음', 여기서 정한 값)
 GREENBLATT_TOP = 0.10     # 그린블라트 합산 순위 상위 비율 (여기서 정한 값)
 LOW_PBR = 0.20            # 피오트로스키 적용 대상: PBR 하위 20%
