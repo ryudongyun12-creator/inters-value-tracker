@@ -927,6 +927,7 @@ async function load(){
   }
   const m = S.meta;
   $("sub").textContent = `${m.time_kst} 기준 재무 스캔, 미국 상장 종목 ${m.evaluated.toLocaleString()}개` + (m.price_time ? `, 주가 ${m.price_time} 갱신` : "");
+  if (m.source === "saved") showMsg(`Nasdaq 종목 목록을 받지 못해 ${m.universe_date}에 받은 목록과 주식 수에 새 주가를 붙였습니다. 그 뒤 상장한 종목은 빠져 있습니다.`);
   if (m.source === "fallback") showMsg("이번 스캔은 Nasdaq 종목 목록을 받지 못해 SEC 목록으로 대체했습니다. 섹터·산업 정보가 비어 있고, 시가총액은 추정값입니다.");
   if ((Date.now() / 1000 - m.timestamp) / 86400 > 10) showMsg("재무 데이터가 열흘 넘게 갱신되지 않았습니다. 저장소의 Actions 탭에서 자동 스캔이 실패했는지 확인해 주세요.");
   $("app").hidden = false;
