@@ -3,7 +3,7 @@
 INTERS 가치투자 트래커: 자동 갱신 실행 파일 (GitHub Actions가 매일 실행)
 
 1) 재무 데이터 전체 스캔: 마지막 스캔이 6일 넘게 지났거나 FULL_SCAN=true일 때만 (주 1회)
-2) 종목 상세(Yahoo): 매일 오래된 순서로 최대 DETAIL_DAILY개 종목을 새로 받음 → 약 일주일이면 한 바퀴
+2) 종목 상세(Yahoo, YAHOO_DETAIL=true일 때만): 매일 오래된 순서로 최대 DETAIL_DAILY개 종목을 새로 받음 → 약 일주일이면 한 바퀴
 3) SEC 공시 목록(예비본): 매일 오래된 순서로 최대 FILINGS_DAILY개. 웹페이지가 SEC에서 바로 받지 못할 때만 씀
 
     python value_scan.py state      # state 폴더에 결과 저장
@@ -21,6 +21,7 @@ INTERS 가치투자 트래커: 자동 갱신 실행 파일 (GitHub Actions가 �
 import datetime as dt
 import json
 import os
+import shutil
 import sys
 import time
 from pathlib import Path
@@ -30,6 +31,8 @@ import sec_data as sd
 import sec_filings as sf
 import yahoo_detail as yd
 
+# Yahoo 애널리스트·내부자 자료. 웹페이지와 data 브랜치가 모두 공개라서 기본으로 받지 않습니다. 켜려면 pages.yml에서 "true"로.
+YAHOO_DETAIL = os.environ.get("YAHOO_DETAIL", "").lower() == "true"
 DETAIL_DAILY = int(os.environ.get("DETAIL_DAILY", "600"))      # 하루에 새로 받을 종목 수
 DETAIL_MINUTES = float(os.environ.get("DETAIL_MINUTES", "50"))  # 상세 수집에 쓸 최대 시간(분)
 FILINGS_DAILY = int(os.environ.get("FILINGS_DAILY", "1500"))      # 하루에 새로 받을 공시 목록 수
@@ -163,6 +166,20 @@ def refresh_details(state, main):
     log(f"종목 상세 수집 끝: 성공 {ok}개, 받아 둔 종목 {len(index):,}/{len(tickers):,}")
 
 
+def drop_details(state):
+    """상세 자료를 공개하지 않을 때 예전에 받아 둔 파일도 지움."""
+    shutil.rmtree(state / "detail", ignore_errors=True)
+    (state / "detail_index.json").unlink(missing_ok=True)
+
+
+def mark_detail(main):
+    """웹페이지가 애널리스트·내부자 화면을 보일지 알 수 있게 표시."""
+    data = read_json(main)
+    if data and data["meta"].get("yahoo_detail") != YAHOO_DETAIL:
+        data["meta"]["yahoo_detail"] = YAHOO_DETAIL
+        write_json(main, data)
+
+
 def refresh_filings(state, main):
     data = read_json(main)
     if not data:
@@ -214,8 +231,12 @@ def main():
             refresh_prices(main_path)
         except Exception as e:   # 주가 갱신이 실패하면 지난 값을 그대로 공개
             log(f"주가 갱신 실패(지난 값 유지): {type(e).__name__}: {e}")
+    mark_detail(main_path)
     try:
-        refresh_details(state, main_path)
+        if YAHOO_DETAIL:
+            refresh_details(state, main_path)
+        else:
+            drop_details(state)
     except Exception as e:   # 상세 수집 실패는 재무 결과 공개를 막지 않음
         log(f"종목 상세 수집 중 오류(무시하고 진행): {type(e).__name__}: {e}")
     try:
