@@ -197,7 +197,7 @@ footer{margin-top:18px;color:var(--muted);font-size:12.5px}
         <li><b>PER</b>: 최근에 받은 주가 ÷ 최근 4개 분기 EPS 합입니다. <b>PEG</b>는 PER ÷ EPS 연평균 성장률(%), <b>린치 비율</b>은 (성장률 + 배당수익률) ÷ PER입니다.</li>
         <li><b>재무 데이터</b>: SEC XBRL 공시로 일주일에 한 번 새로 계산합니다. 주가와 시가총액, PER은 매일 새로 계산합니다. 미국 회계기준으로 공시하지 않는 해외 기업(20-F 제출 기업 등)은 재무 지표가 비어 있을 수 있습니다.</li>
         <li><b>종목 목록·시가총액·주가·섹터</b>: Nasdaq 스크리너. 섹터는 GICS 11개 섹터로 매핑한 값입니다.</li>
-        <li><b>애널리스트·내부자 데이터</b>: Yahoo Finance. 매일 일부 종목씩 받아 약 일주일이면 전체가 갱신됩니다. 종목마다 받은 날짜가 표시됩니다.</li>
+        <li><b>내부자 거래</b>: SEC 문서 탭에서 공시 원문으로 연결합니다.</li>
         <li>잭스 랭크는 약관상 재배포가 금지되어 있어 '잭스에서 보기' 링크로 제공합니다.</li>
       </ul>
     </details>
@@ -563,7 +563,9 @@ function renderTable(){
 function renderAll(){ renderCounts(); renderLenses(); renderTable(); if (S.sel) renderDetail(); }
 
 // ───────── 상세 ─────────
+const showYahoo = () => !!(S.meta && S.meta.yahoo_detail);   // 애널리스트·내부자 자료를 공개할 때만 true (value_scan.py)
 async function getDetail(t){
+  if (!showYahoo()) return null;
   if (t in S.detailCache) return S.detailCache[t];
   let d = null;
   try { const res = await fetch("data/detail/" + encodeURIComponent(t) + ".json", {cache:"no-cache"}); if (res.ok) d = await res.json(); } catch (e) {}
@@ -673,8 +675,12 @@ function checklist(r, d){
   const inst = d ? v(d.inst_pct) : NaN, analysts = d ? v(d.analysts) : NaN, ins = (d && d.insiders) || {};
   const pvi = v(r.per_vs_industry);
   add("PER이 동종 업종보다 낮은가", !ok(pvi) ? "-" : pvi <= 1 ? "충족" : "주의", `업종 중앙값의 ${num(pvi)}배`);
-  add("기관 보유 비율이 낮은가", !ok(inst) ? "-" : inst < 0.3 ? "충족" : inst >= 0.6 ? "주의" : "보통", pct(inst));
-  add("내부자 매수 또는 실제로 주식 수를 줄인 자사주 매입이 있는가", ((ins.buyers || 0) > 0 || (v(r.buyback_yield) > 0 && v(r.shares_change) < 0)) ? "충족" : "보통",
+  if (showYahoo()) add("기관 보유 비율이 낮은가", !ok(inst) ? "-" : inst < 0.3 ? "충족" : inst >= 0.6 ? "주의" : "보통", pct(inst));
+  if (!showYahoo()) {
+    add("실제로 주식 수를 줄인 자사주 매입이 있는가", (v(r.buyback_yield) > 0 && v(r.shares_change) < 0) ? "충족" : "보통",
+        `자사주 매입 ${pct(r.buyback_yield)}, 주식 수 ${pct(r.shares_change, true)}`);
+    add("내부자가 주식을 사고 있는가", "직접 확인", "SEC 문서 탭의 내부자 거래");
+  } else add("내부자 매수 또는 실제로 주식 수를 줄인 자사주 매입이 있는가", ((ins.buyers || 0) > 0 || (v(r.buyback_yield) > 0 && v(r.shares_change) < 0)) ? "충족" : "보통",
       `내부자 매수 ${ins.buyers || 0}명, 자사주 매입 ${pct(r.buyback_yield)}, 주식 수 ${pct(r.shares_change, true)}`);
   const ny = v(r.eps_years), loss = ny - v(r.eps_pos);
   add("이익이 꾸준한가", !(ny >= 3) ? "-" : loss > 0 || !(v(r.eps_ttm) > 0) ? "주의" : r.eps_down <= ny / 3 ? "충족" : "보통",
@@ -698,7 +704,7 @@ function checklist(r, d){
     add("이익 성장률이 20~25% 범위인가", !ok(g) ? "-" : (g >= 0.2 && g <= 0.25) ? "충족" : g > 0.25 ? "주의" : "보통", pct(g));
     add("PER이 성장률 근처인가 (PEG)", !ok(r.peg) ? "-" : r.peg <= 1 ? "충족" : r.peg <= 1.5 ? "보통" : "주의", `PEG ${num(r.peg)}`);
     add("확장 속도가 빨라지고 있는가", {"가속":"충족","유지":"보통","둔화":"주의"}[r.stage] || "-", `성장 단계: ${r.stage || "-"}`);
-    add("기관·애널리스트가 아직 적은가", !(ok(inst) && ok(analysts)) ? "-" : (inst < 0.3 && analysts <= 5) ? "충족" : (inst >= 0.6 && analysts >= 20) ? "주의" : "보통",
+    if (showYahoo()) add("기관·애널리스트가 아직 적은가", !(ok(inst) && ok(analysts)) ? "-" : (inst < 0.3 && analysts <= 5) ? "충족" : (inst >= 0.6 && analysts >= 20) ? "주의" : "보통",
         `기관 ${pct(inst)}, 애널리스트 ${ok(analysts) ? analysts : "-"}명`);
     add("돈을 벌어 줄 제품이 회사의 주력인가", "직접 확인", "제품별 매출 비중 (10-K 사업부문 정보)");
     add("다른 지역에서도 성공을 반복했고 성장 여지가 남았는가", "직접 확인", "매장·지역 확장 현황");
@@ -738,7 +744,9 @@ async function renderDetail(){
     if (a) links.prepend(outLink(`최근 연차보고서 (${a.period})`, a.url));
   });
 
-  const tabs = [["guru","대가 판정"],[0,"실적"],["value","가격과 가치"],[2,"가치평가·재무"],[1,"애널리스트"],[3,"주주환원·수급"],[4,"체크리스트"],[5,"SEC 문서"]];
+  const tabs = [["guru","대가 판정"],[0,"실적"],["value","가격과 가치"],[2,"가치평가·재무"],[1,"애널리스트"],[3,"주주환원·수급"],[4,"체크리스트"],[5,"SEC 문서"]]
+    .filter(([i]) => i !== 1 || showYahoo())
+    .map(([i, t]) => [i, i === 3 && !showYahoo() ? "주주환원" : t]);
   const bar = el("div", "tabs"); bar.setAttribute("role", "tablist");
   const panel = el("div", "tabpanel"); panel.setAttribute("role", "tabpanel");
   tabs.forEach(([i, t]) => { const b = el("button", null, t); b.type = "button"; b.setAttribute("role", "tab");
@@ -749,7 +757,7 @@ async function renderDetail(){
   const d = await getDetail(r.ticker);
   if (S.sel !== r.ticker) return;
   panel.innerHTML = "";
-  const dnote = d ? `애널리스트·내부자 데이터: Yahoo Finance (${d.fetched} 수집)` : "이 종목의 애널리스트·내부자 데이터는 아직 수집되지 않았습니다. 매일 일부 종목씩 받고 있어 며칠 안에 채워집니다.";
+  const dnote = !showYahoo() ? "" : d ? `애널리스트·내부자 데이터: Yahoo Finance (${d.fetched} 수집)` : "이 종목의 애널리스트·내부자 데이터는 아직 수집되지 않았습니다. 매일 일부 종목씩 받고 있어 며칠 안에 채워집니다.";
 
   if (S.tab === "guru") {
     guruPanel(panel, r);
@@ -790,11 +798,11 @@ async function renderDetail(){
     });
     panel.appendChild(table(["항목","최근 1년","1년 전","변화"], mrows, {num:[1,2,3]}));
     panel.appendChild(el("p", "note", `영업외 이익 비중 ${pct(r.nonop_share)}: 세전이익 중 영업이익이 아닌 부분입니다. 높으면 일회성 이익인지 확인하세요.`));
-    panel.appendChild(el("h3", null, "어닝 서프라이즈"));
+    if (showYahoo()) panel.appendChild(el("h3", null, "어닝 서프라이즈"));
     if (d && d.earnings && d.earnings.length) panel.appendChild(table(["발표일","예상 EPS","실제 EPS","서프라이즈"],
       d.earnings.map(e => [e[0], num(e[1]), num(e[2]), ok(e[3]) ? (e[3] > 0 ? "+" : "") + e[3].toFixed(1) + "%" : "-"]), {num:[1,2,3]}));
-    else panel.appendChild(el("p", "note", "서프라이즈 데이터가 없습니다."));
-    panel.appendChild(el("p", "note", "매출 서프라이즈와 '가이던스 하향 후 서프라이즈' 여부는 무료 데이터로 확인할 수 없어 체크리스트의 직접 확인 항목에 넣었습니다. " + dnote));
+    else if (showYahoo()) panel.appendChild(el("p", "note", "서프라이즈 데이터가 없습니다."));
+    if (showYahoo()) panel.appendChild(el("p", "note", "매출 서프라이즈와 '가이던스 하향 후 서프라이즈' 여부는 무료 데이터로 확인할 수 없어 체크리스트의 직접 확인 항목에 넣었습니다. " + dnote));
   }
   if (S.tab === 1) {
     if (!d) { panel.appendChild(el("p", "note", dnote)); }
@@ -843,13 +851,14 @@ async function renderDetail(){
       ["자사주 매입액 (최근 회계연도)", money(r.buyback)], ["자사주 매입 수익률", pct(r.buyback_yield)],
       ["희석주식 수 변화 (전년 대비)", pct(r.shares_change, true)], ["배당수익률", pct(r.div_yield)], ["배당성향", pct(r.payout)],
       ["연속 배당 증가", (r.div_streak || 0) + "년" + (r.div_streak ? " (최근 6년 자료 기준)" : "")],
-      ["내부자 매수 (최근 6개월)", ins ? `${ins.buyers}명, ${ins.buy_count}건` : "-"],
+      ...(!showYahoo() ? [] : [["내부자 매수 (최근 6개월)", ins ? `${ins.buyers}명, ${ins.buy_count}건` : "-"],
       ["경영진 지분율", pct(d ? d.insider_pct : null)], ["기관 보유 비율", pct(d ? d.inst_pct : null)],
-      ["애널리스트 수", d && ok(d.analysts) ? d.analysts + "명" : "-"]], {num:[1]}));
-    panel.appendChild(el("p", "note", "린치: 여러 명이 동시에 사들이는 내부자 매수는 강한 신호지만, 내부자 매도는 대개 별 의미가 없습니다."));
+      ["애널리스트 수", d && ok(d.analysts) ? d.analysts + "명" : "-"]])], {num:[1]}));
+    if (!showYahoo()) panel.appendChild(el("p", "note", "내부자 거래는 SEC 문서 탭에서 원문으로 볼 수 있습니다."));
+    else panel.appendChild(el("p", "note", "린치: 여러 명이 동시에 사들이는 내부자 매수는 강한 신호지만, 내부자 매도는 대개 별 의미가 없습니다."));
     if (ins && ins.rows && ins.rows.length) { panel.appendChild(el("h3", null, "내부자 매수 내역"));
       panel.appendChild(table(["날짜","내부자","직책","주식 수","금액"], ins.rows.map(x => [x[0], x[1], x[2], ok(x[3]) ? x[3].toLocaleString() : "-", money(x[4])]), {num:[3,4]})); }
-    panel.appendChild(el("p", "note", dnote));
+    if (dnote) panel.appendChild(el("p", "note", dnote));
   }
   if (S.tab === 4) {
     panel.appendChild(el("h3", null, "경고"));
@@ -857,7 +866,7 @@ async function renderDetail(){
     else panel.appendChild(el("p", "ok", "자동으로 잡힌 경고가 없습니다."));
     panel.appendChild(el("h3", null, `${r.cls} 체크리스트` + (r.cyclical ? " (경기순환 포함)" : "")));
     panel.appendChild(table(["항목","판단","근거"], checklist(r, d).map(([a, j, b]) => [a, el("span", "judge " + j.replace(" ", ""), j), b])));
-    if (!d) panel.appendChild(el("p", "note", dnote));
+    if (!d && dnote) panel.appendChild(el("p", "note", dnote));
     panel.appendChild(el("h3", null, "내 메모"));
     const memo = el("div", "memo"), key = "inters-value:" + r.ticker; let saved = {};
     try { saved = JSON.parse(localStorage.getItem(key)) || {}; } catch (e) {}

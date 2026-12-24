@@ -53,6 +53,7 @@ jobs:
         env:
           SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
           FULL_SCAN: ${{ inputs.full_scan }}
+          YAHOO_DETAIL: "false"     # "true"로 바꾸면 Yahoo 애널리스트·내부자 자료를 받아 공개
         run: python value_scan.py state
 
       - name: 데이터 저장
