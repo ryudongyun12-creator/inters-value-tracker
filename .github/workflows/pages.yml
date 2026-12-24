@@ -1,0 +1,89 @@
+name: 가치투자 트래커 자동 갱신
+
+on:
+  schedule:
+    - cron: "0 21 * * *"        # 매일 06:00 (한국 시간)
+  workflow_dispatch:
+    inputs:
+      full_scan:
+        description: "재무 데이터 전체 스캔을 지금 다시 하기 (평소에는 6일마다 자동)"
+        type: boolean
+        default: false
+  push:
+    branches: [main]
+    paths: ["docs/**"]          # 웹페이지만 고쳤을 때는 스캔 없이 다시 게시
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 지난 데이터 불러오기
+        run: |
+          mkdir -p state
+          if git fetch --depth=1 origin data 2>/dev/null; then
+            git archive FETCH_HEAD | tar -x -C state
+            echo "지난 데이터를 불러왔습니다."
+          else
+            echo "저장된 데이터가 없습니다. (첫 실행)"
+          fi
+
+      - uses: actions/setup-python@v5
+        if: github.event_name != 'push'
+        with:
+          python-version: "3.12"
+
+      - name: 패키지 설치
+        if: github.event_name != 'push'
+        run: pip install -r requirements.txt
+
+      - name: 스캔 실행
+        if: github.event_name != 'push'
+        env:
+          SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
+          FULL_SCAN: ${{ inputs.full_scan }}
+        run: python value_scan.py state
+
+      - name: 데이터 저장
+        if: github.event_name != 'push'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cd state
+          rm -rf .git
+          git init -q -b data
+          git add -A
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -q -m "데이터 갱신 $(date -u +%F)"
+          git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" data
+
+      - name: 웹페이지 묶기
+        run: |
+          mkdir -p _site/data
+          cp -r docs/. _site/
+          cp -r state/. _site/data/
+          rm -rf _site/data/.git
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
