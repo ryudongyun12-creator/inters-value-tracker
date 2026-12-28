@@ -70,7 +70,7 @@ def full_scan_due(main):
     if data["meta"].get("source") == "fallback":   # 섹터가 빈 대체 자료면 다음 날 바로 다시 시도
         return True
     age_days = (time.time() - data["meta"]["timestamp"]) / 86400
-    return age_days >= FULL_EVERY_DAYS or "guru" not in data["cols"]   # 옛 형식이면 새로 스캔
+    return age_days >= FULL_EVERY_DAYS or "efficiency" not in data["cols"]   # 옛 형식이면 새로 스캔
 
 
 def run_full_scan(main):

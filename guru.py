@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-INTERS 가치투자 트래커: 투자 대가 일곱 관점 판정
+INTERS 가치투자 트래커: 투자 대가 일곱 관점과 은행 관점 판정
 
 기준마다 1(충족), 0(미충족), N(자료 없음), X(해당 없음)을 붙여 문자열로 저장합니다. 예: guru_graham = "11N10110"
 순서는 docs/index.html의 LENSES와 같아야 합니다. 관점끼리 점수를 합치지 않습니다.
@@ -14,7 +14,9 @@ GRAHAM_CAP = 2e9          # 그레이엄 규모 기준 (원래 수치는 연 매
 BUFFETT_DEBT = 0.5        # 버핏 부채 비중 상한 (원문은 '부채가 거의 없음', 여기서 정한 값)
 GREENBLATT_TOP = 0.10     # 그린블라트 합산 순위 상위 비율 (여기서 정한 값)
 LOW_PBR = 0.20            # 피오트로스키 적용 대상: PBR 하위 20%
-LENSES = ["lynch", "graham", "ncav", "buffett", "greenblatt", "neff", "piotroski"]
+LENSES = ["lynch", "graham", "ncav", "buffett", "greenblatt", "neff", "piotroski", "bank"]
+# 금융회사에는 부채·현금흐름·유동자산 기준을 적용할 수 없는 관점. 남은 기준만으로는 쉽게 통과하므로 결론을 내지 않음
+NOT_FOR_FIN = ["lynch", "graham", "buffett", "neff"]
 
 
 def ok(x):
@@ -34,7 +36,9 @@ def market_stats(df):
     tr = (df["per"] / ((df["eps_cagr"] + df["div_yield"]) * 100)).where((df["eps_cagr"] + df["div_yield"]) > 0)
     pbr = df.loc[df["pbr"] > 0, "pbr"]
     f = lambda x: float(x) if ok(float(x)) else None
-    return {"per": f(pos.median()), "tr": f(tr[tr > 0].median()), "low_pbr": f(pbr.quantile(LOW_PBR))}
+    bank = df[df["bank"]]
+    return {"bank_eff": f(bank["efficiency"].median()), "bank_rotce": f(bank["rotce"].median()),
+            "bank_ptbv": f(bank["ptbv"].median()), "per": f(pos.median()), "tr": f(tr[tr > 0].median()), "low_pbr": f(pbr.quantile(LOW_PBR))}
 
 
 def greenblatt_rank(df):
@@ -104,12 +108,20 @@ def judge(r, mk, tnx):
     ])
 
     out["piotroski"] = "X" * 9 if fin else (g("fscore") or "N" * 9)
+
+    # 은행: 이 사이트에 있는 은행의 중앙값과 비교. 유형자본이 0 이하면 미충족
+    neg = ok(g("tangible")) and g("tangible") <= 0
+    out["bank"] = "XXX" if not g("bank") else "".join([
+        _t([g("efficiency"), mk["bank_eff"]], lambda: g("efficiency") <= mk["bank_eff"]),
+        "0" if neg else _t([g("rotce"), mk["bank_rotce"]], lambda: g("rotce") >= mk["bank_rotce"]),
+        "0" if neg else _t([g("ptbv"), mk["bank_ptbv"]], lambda: g("ptbv") <= mk["bank_ptbv"]),
+    ])
     return out
 
 
 def verdict(lens, s, r, mk):
     """관점 전체의 결론: 1 충족, 0 미충족, N 자료 부족, X 해당 없음. 0이 하나라도 있으면 자료가 비어도 미충족."""
-    if set(s) == {"X"}:
+    if set(s) == {"X"} or (lens in NOT_FOR_FIN and r.get("gics_ko") == "금융"):
         return "X"
     if lens == "ncav":
         return s[0]
@@ -140,7 +152,7 @@ def add_judgments(df, tnx):
         final.append("".join(verdict(k, j[k], r, mk) for k in LENSES))
     for k, v in res.items():
         df[k] = v
-    df["guru"] = final        # LENSES 순서의 결론 7글자
+    df["guru"] = final        # LENSES 순서의 결론 8글자
     return mk
 
 
