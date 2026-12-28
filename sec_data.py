@@ -747,37 +747,39 @@ INTEREST_TAGS = ["InterestExpense", "InterestExpenseNonoperating", "InterestExpe
 
 
 def fill_interest_cover(client, records):
-    """frames API에는 일부 회사의 이자비용이 빠져 있어(알파벳, 엔비디아 등) 부채가 있는데 값이 빈 회사만 따로 받음."""
+    """frames API에는 일부 회사의 자료가 빠져 있어(알파벳, 엔비디아 등) 부채가 있는데 값이 빈 회사만 회사별 자료로 채움."""
     todo = {}
     for m in records:
-        parts = m.pop("cover_parts", None)
-        if parts and m["gics"] != "Financials" and _num(m["debt"]) > 0:
-            todo.setdefault(m["cik"], []).append((m, parts))
+        if np.isnan(m["int_cover"]) and m["gics"] != "Financials" and _num(m["debt"]) > 0:
+            todo.setdefault(m["cik"], []).append(m)
     done = 0
     for cik, items in todo.items():
         try:
             js = client.get_json(f"https://data.sec.gov/api/xbrl/companyfacts/CIK{cik:010d}.json")
         except Exception:
             continue
-        facts = ((js or {}).get("facts") or {}).get("us-gaap") or {}
-        end, op, pretax = items[0][1]
-
-        def annual(tags, positive=False):
-            for tag in tags:
-                hits = [f["val"] for f in facts.get(tag, {}).get("units", {}).get("USD", [])
-                        if f.get("start") and abs((_date(f["end"]) - end).days) <= 20
-                        and 330 <= (_date(f["end"]) - _date(f["start"])).days <= 400 and (f["val"] > 0 or not positive)]
-                if hits:
-                    return hits[-1]
-            return np.nan
-
-        op = annual(FLOW_Q["op_income"][0]) if np.isnan(op) else op
-        pretax = annual(FLOW_Q["pretax"][0]) if np.isnan(pretax) else pretax
-        cover = interest_cover(op, pretax, annual(INTEREST_TAGS, True))
-        for m, _ in items:
+        cover = cover_from_facts(((js or {}).get("facts") or {}).get("us-gaap") or {})
+        for m in items:
             m["int_cover"] = cover
         done += not np.isnan(cover)
-    print(f"이자비용 보충: {len(todo)}개 회사 중 {done}개", flush=True)
+    print(f"이자보상배율 보충: {len(todo)}개 회사 중 {done}개", flush=True)
+
+
+def cover_from_facts(facts, today=None):
+    def annual(tag):
+        rows = facts.get(tag, {}).get("units", {}).get("USD", [])
+        return {_date(f["end"]): f["val"] for f in rows if f.get("start") and f.get("form", "").startswith(("10-K", "20-F", "40-F"))
+                and 330 <= (_date(f["end"]) - _date(f["start"])).days <= 400}      # 뒤에 나온 공시(정정)가 앞을 덮음
+
+    op, pretax = annual("OperatingIncomeLoss"), {}
+    for tag in reversed(FLOW_Q["pretax"][0]):
+        pretax.update(annual(tag))
+    ends = [e for e in {**op, **pretax} if ((today or dt.date.today()) - e).days <= 550]
+    if not ends:
+        return np.nan
+    end = max(ends)
+    interest = next((x[end] for x in map(annual, INTEREST_TAGS) if x.get(end, 0) > 0), np.nan)
+    return interest_cover(op.get(end, np.nan), pretax.get(end, np.nan), interest)
 
 
 def intangibles(bs, ref):
@@ -876,8 +878,6 @@ def long_term(m, series, bs, bal, debt, cash_total):
     # 이자보상배율: 같은 회계연도의 영업이익 ÷ 이자비용
     interest = at("interest") if at("interest") > 0 else at("interest_paid")
     m["int_cover"] = interest_cover(at("op_income"), at("pretax"), interest)
-    if np.isnan(m["int_cover"]) and ni_a:      # frames에서 빠진 회사는 run_scan이 회사별 자료로 채움
-        m["cover_parts"] = (ni_a[-1][1], at("op_income"), at("pretax"))
 
     # 은행 효율성비율: 이자 외 비용 ÷ (순이자수익 + 비이자수익)
     cost = series["nonint_expense"][0][-1:]
