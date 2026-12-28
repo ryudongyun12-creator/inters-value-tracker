@@ -209,6 +209,10 @@ footer{margin-top:18px;color:var(--muted);font-size:12.5px}
         <li><b>대가 관점</b>: 관점마다 기준을 하나씩 따로 판정합니다. 분류 점수와는 별개입니다. 모든 기준을 충족해야 그 관점을 충족한 것으로 봅니다. 기준값마다 누가 정했는지와 이유를 표에 적었습니다. '이 사이트'라고 적힌 값은 대가가 숫자를 제시하지 않았거나 자료가 모자라 이 사이트를 만들면서 정한 값입니다.</li>
         <li><b>출처 확인 범위</b>: 버핏의 1986년 주주서한과 인수 기준, 피오트로스키 논문은 원문으로 확인했습니다. 린치, 그레이엄, 그린블라트, 네프의 책은 원문을 보지 못했고 책을 인용하거나 요약한 글로 확인했습니다. 버핏의 1987년 주주서한은 다른 사이트에 옮겨 실린 글로 확인했습니다.</li>
         <li><b>경고와 체크리스트</b>: 옆에 적힌 숫자 경계는 따로 출처를 적지 않았으면 이 사이트가 정한 값입니다.</li>
+        <li><b>금융회사</b>: 린치, 그레이엄 방어형, 버핏, 네프 관점은 부채나 현금흐름 기준을 금융회사에 적용할 수 없습니다. 남은 기준만으로는 쉽게 통과해 2026년 12월 28일부터 충족 여부를 정하지 않습니다. 은행은 효율성비율, 무형자산을 뺀 ROE와 PBR로 은행끼리 비교합니다.</li>
+        <li><b>이자보상배율</b>: 최근 회계연도 영업이익 ÷ 이자비용입니다. 이자비용을 따로 적지 않은 회사는 현금으로 낸 이자를 씁니다.</li>
+        <li><b>주식보상을 뺀 FCF</b>: 잉여현금흐름에서 직원에게 주식으로 준 보수를 뺍니다. 표와 분류 점수는 이 값을 씁니다. 주식보상비용 공시가 없는 회사는 비워 둡니다.</li>
+        <li><b>무형자산을 뺀 PBR</b>: 자본에서 우선주, 영업권, 무형자산을 뺀 금액으로 시가총액을 나눕니다.</li>
         <li><b>액면분할</b>: 순이익 ÷ EPS로 구한 주식 수와 Yahoo 분할 기록을 맞춰 옛 EPS를 지금 주식 수 기준으로 바꿉니다.</li>
         <li><b>PER</b>: 최근에 받은 주가 ÷ 최근 4개 분기 EPS 합입니다. <b>PEG</b>는 PER ÷ EPS 연평균 성장률(%), <b>린치 비율</b>은 (성장률 + 배당수익률) ÷ PER입니다.</li>
         <li><b>재무 데이터</b>: SEC XBRL 공시로 일주일에 한 번 새로 계산합니다. 주가와 시가총액, PER은 매일 새로 계산합니다. 미국 회계기준으로 공시하지 않는 해외 기업(20-F 제출 기업 등)은 재무 지표가 비어 있을 수 있습니다.</li>
@@ -291,10 +295,16 @@ const LENSES = [
     {s:"잉여현금흐름", t:"잉여현금흐름", rule:"플러스", by:"네프", why:"잉여현금흐름이 플러스인 회사를 찾았습니다.", val:r => v(r.fcf), f:money}]},
   {id:"piotroski", name:"피오트로스키", q:"싼 회사가 나아지는 중인가", srcs:[["피오트로스키 논문 원문 (PDF)","https://test2.ivey.uwo.ca/media/3775523/value_investing_the_use_of_historical_financial_statement_information.pdf"]],
     crits:PIO.map((t, i) => ({s:PIO_SHORT[i], t, rule:"예", by:i === 6 ? "이 사이트" : "피오트로스키", why:PIO_WHY[i], flag:true, val:() => NaN, f:() => ""}))},
+  {id:"bank", name:"은행", q:"잘 버는 은행이 싸게 나왔나", srcs:[["은행주를 보는 지표 해설 (모틀리풀, 2017)","https://www.fool.com/investing/2017/10/28/the-best-metrics-for-analyzing-bank-stocks.aspx"]], crits:[
+    {s:"효율성비율", t:"효율성비율: 이자 외 비용 ÷ (순이자수익 + 비이자수익)", rule:() => `은행 중앙값 ${pct(mkt("bank_eff"))} 이하`, by:"이 사이트", why:"100원을 벌 때 인건비와 점포비 등으로 얼마를 쓰는지 봅니다. 모틀리풀 해설은 대형 은행 기준을 약 60%로 들지만 2017년 글이라, 지금 은행들의 중앙값과 비교합니다.", val:r => v(r.efficiency), f:x => pct(x)},
+    {s:"무형 뺀 ROE", t:"순이익 ÷ 무형자산을 뺀 보통주 자본", rule:() => `은행 중앙값 ${pct(mkt("bank_rotce"))} 이상`, by:"이 사이트", why:"다른 은행을 인수하며 생긴 영업권을 빼고, 실제 자본으로 얼마를 버는지 봅니다.", val:r => v(r.rotce), f:x => pct(x), show:r => v(r.tangible) <= 0 ? "자본이 0 이하" : pct(r.rotce)},
+    {s:"무형 뺀 PBR", t:"시가총액 ÷ 무형자산을 뺀 보통주 자본", rule:() => `은행 중앙값 ${num(mkt("bank_ptbv"))}배 이하`, by:"이 사이트", why:"은행의 자산은 대부분 대출과 채권이라 장부가치가 다른 업종보다 실제 가치에 가깝습니다. 그래서 은행끼리 장부가치 대비 가격을 비교합니다.", val:r => v(r.ptbv), f:x => ok(x) ? num(x) + "배" : "-", show:r => v(r.tangible) <= 0 ? "자본이 0 이하" : ok(r.ptbv) ? num(r.ptbv) + "배" : "-"}]},
 ];
+const NOT_FOR_FIN = ["lynch","graham","buffett","neff"];      // guru.py와 같아야 함
+const ruleOf = c => typeof c.rule === "function" ? c.rule() : c.rule;
 const roeText = (r, x) => v(r.equity) <= 0 ? "자본이 0 이하라 계산 불가" : ok(x) ? `${pct(x)} (${r.roe_years}년)` : "-";
 const STATE = {"1":"충족","0":"미충족","N":"자료 없음","X":"해당 없음"}, SIGN = {"1":"✓","0":"✕","N":"–","X":"·"};
-const guruOf = (r, id) => String(r.guru || "NNNNNNN")[LENSES.findIndex(L => L.id === id)];
+const guruOf = (r, id) => String(r.guru || "")[LENSES.findIndex(L => L.id === id)] || "N";
 const marks = (r, L) => String(r["guru_" + L.id] || "N".repeat(L.crits.length));
 const passed = m => m.split("1").length - 1, applicable = m => m.replace(/X/g, "").length;
 const critText = (c, r, s) => c.flag ? STATE[s] : s === "X" ? "-" : c.show ? c.show(r) : c.f(c.val(r));
@@ -302,7 +312,7 @@ function lensCols(){
   const L = LENSES.find(x => x.id === S.lens);
   if (!L) return COLS;
   return [...["ticker", "market_cap", "gics_ko"].map(k => COLS.find(c => c.key === k)), {key:"_cnt", label:"충족 기준", num:true, lens:L},
-    ...L.crits.map((c, i) => ({key:"_c" + i, label:c.s, num:true, help:`${c.t}: ${c.rule}\n기준값을 정한 곳: ${c.by}. ${c.why}`, crit:c, i, lens:L}))];
+    ...L.crits.map((c, i) => ({key:"_c" + i, label:c.s, num:true, help:`${c.t}: ${ruleOf(c)}\n기준값을 정한 곳: ${c.by}. ${c.why}`, crit:c, i, lens:L}))];
 }
 function setLens(id){
   S.lens = id; S.pass = false; $("fPass").checked = false; S.limit = PAGE;
@@ -313,8 +323,8 @@ function setLens(id){
       L.crits.forEach((c, i) => { r["_c" + i] = c.flag ? (m[i] === "1" ? 1 : m[i] === "0" ? 0 : NaN) : c.val(r); }); });
     const extra = {ncav:" 충족해도 현금을 계속 쓰는 회사가 많으니 영업현금흐름을 함께 보세요.",
       piotroski:` PBR이 하위 20%(${num(mkt("low_pbr"))}배 이하)인 종목에서 8점 이상이면 충족입니다. 8점은 논문이 높은 점수로 묶은 8~9점에서 왔습니다. 나머지 종목은 점수만 보여 줍니다.`,
-      graham:" 금융회사는 재무제표에 유동자산과 유동부채 구분이 없는 경우가 많아 유동비율과 장기부채 기준을 적용하지 않습니다.",
-      greenblatt:" 원래 공식대로 금융, 유틸리티, 해외 기업은 뺍니다."}[id] || "";
+      bank:` 이 사이트의 은행 ${S.rows.filter(r => r.bank).length}개끼리 비교합니다. 보험사, 증권사, 자산운용사는 사업 구조가 달라 뺍니다.`,
+      greenblatt:" 원래 공식대로 금융, 유틸리티, 해외 기업은 뺍니다."}[id] || (NOT_FOR_FIN.includes(id) ? " 금융회사는 적용할 수 없는 기준이 있어 충족 여부를 정하지 않습니다. 은행은 은행 관점에서 보세요." : "");
     $("lensDesc").textContent = `${L.name}: ${L.q}. 열 제목에 마우스를 올리면 기준값과 그 값을 정한 곳이 나옵니다.${extra}`;
     S.sort = "_cnt"; S.dir = -1;
   } else { S.sort = "market_cap"; S.dir = -1; }
@@ -336,7 +346,7 @@ function whyText(r){
     .map(L => ({L, m:marks(r, L)})).sort((a, b) => passed(b.m) / applicable(b.m) - passed(a.m) / applicable(a.m)).slice(0, 3)
     .forEach(({L, m}) => {
       const bad = L.crits.map((c, i) => [c, m[i]]).filter(([, s]) => s === "0");
-      if (bad.length) out.push(`${L.name}: ${applicable(m)}개 중 ${passed(m)}개 충족. ` + bad.slice(0, 2).map(([c, s]) => `${c.t} ${critText(c, r, s)} (기준 ${c.rule})`).join(", ") +
+      if (bad.length) out.push(`${L.name}: ${applicable(m)}개 중 ${passed(m)}개 충족. ` + bad.slice(0, 2).map(([c, s]) => `${c.t} ${critText(c, r, s)} (기준 ${ruleOf(c)})`).join(", ") +
         (bad.length > 2 ? ` 등 ${bad.length}개 미충족.` : " 미충족."));
     });
   return out;
@@ -354,9 +364,10 @@ function guruPanel(panel, r){
   const why = el("div", "why"); whyText(r).forEach(t => why.appendChild(el("div", null, t))); panel.appendChild(why);
   LENSES.forEach(L => {
     const m = marks(r, L), h = el("h3", null, `${L.name}: ${L.q}`); h.id = "lens-" + L.id; panel.appendChild(h);
-    const t = table(["기준","이 종목의 값","기준값","판정","기준값을 정한 곳과 이유"], L.crits.map((c, i) => [c.t, critText(c, r, m[i]), c.rule,
+    const t = table(["기준","이 종목의 값","기준값","판정","기준값을 정한 곳과 이유"], L.crits.map((c, i) => [c.t, critText(c, r, m[i]), ruleOf(c),
       el("span", "judge " + STATE[m[i]].replace(" ", ""), STATE[m[i]]), whyCell(c)]));
     t.querySelectorAll("tbody td:nth-child(-n+2), tbody td:nth-child(5)").forEach(td => td.classList.add("wrapcell")); t.classList.add("guru"); panel.appendChild(t);
+    if (NOT_FOR_FIN.includes(L.id) && r.gics_ko === "금융") panel.appendChild(el("p", "note", "금융회사는 해당 없음으로 표시된 기준을 적용할 수 없습니다. 남은 기준만으로 정하면 다른 업종보다 쉽게 통과하므로 충족 여부를 정하지 않고 기준별 결과만 보여 줍니다."));
     if (L.id === "piotroski" && guruOf(r, "piotroski") === "X" && applicable(m)) panel.appendChild(el("p", "note", `논문은 PBR이 가장 낮은 20% 종목만 다뤘습니다. 이 종목은 이 사이트 종목 중 하위 20%(PBR ${num(mkt("low_pbr"))}배 이하)에 들지 않아 충족 여부를 정하지 않고 신호별 결과만 보여 줍니다.`));
     const p = el("p", "note", "출처: ");
     L.srcs.forEach(([t, u], i) => { if (i) p.append(", "); p.appendChild(outLink(t, u)); }); panel.appendChild(p);
@@ -432,7 +443,7 @@ async function renderRecords(){
       return [L.name, all.length, rets.length ? pct(rets.reduce((x, y) => x + y, 0) / rets.length, true) : "-", all.length - rets.length];
     }), {num:[1,2,3]}));
   });
-  box.appendChild(el("p", "note", "상장폐지되거나 액면분할로 비교할 수 없는 종목은 빠지므로 실제보다 좋게 보일 수 있습니다."));
+  box.appendChild(el("p", "note", "상장폐지되거나 액면분할로 비교할 수 없는 종목은 빠지므로 실제보다 좋게 보일 수 있습니다. 2026년 12월 28일 전 기록의 린치, 그레이엄 방어형, 버핏, 네프에는 금융회사가 들어 있습니다."));
 }
 
 // ───────── 린치 분류와 경고 ─────────
@@ -461,6 +472,8 @@ function warningsFor(r){
   }
   if (v(r.debt_share) > 0.5) w.push(`부채 비중 ${pct(r.debt_share)}: 린치가 보통으로 본 25%의 두 배 초과`);
   if (v(r.short_debt_share) > 0.5) w.push(`부채의 ${pct(r.short_debt_share)}를 1년 안에 갚아야 함 (50% 초과)`);
+  if (v(r.int_cover) < 1) w.push(r.int_cover <= 0 ? "최근 회계연도 영업적자: 영업이익으로 이자를 내지 못함 (손상차손 같은 일회성 비용 때문인지 확인)" : `이자보상배율 ${num(r.int_cover)}배 (1배 미만): 영업이익이 이자비용보다 적음`);
+  if (v(r.buyback_yield) > 0.01 && v(r.shares_5y) > 0.01) w.push(`자사주를 시가총액의 ${pct(r.buyback_yield)}만큼 샀지만 주식 수는 5년 동안 ${pct(r.shares_5y)} 늘어남: 주식 보수나 인수로 새 주식을 발행했는지 확인`);
   if (r.cyclical && v(r.per_vs_industry) < 0.8) w.push(`경기순환주인데 PER이 업종 중앙값의 ${num(r.per_vs_industry)}배 (0.8배 미만): 이익이 가장 좋은 때라 PER이 낮아 보일 수 있음`);
   if (v(r.dps) > 0 && (r.cyclical || v(r.debt_share) > 0.5)) w.push(`배당이 줄 수 있음: ${[r.cyclical && "경기순환주", v(r.debt_share) > 0.5 && `부채 비중 ${pct(r.debt_share)}`].filter(Boolean).join(", ")}`);
   if (cls === "대형우량" && v(r.per_vs_industry) > 1.25) w.push(`대형우량인데 PER이 업종 중앙값의 ${num(r.per_vs_industry)}배 (1.25배 초과)`);
@@ -494,7 +507,7 @@ const ITEM = {
     show:r => `최근 ${pct(r.eps_ttm_growth)}, 장기 ${pct(r.eps_cagr)}`},
   steady: {t:"EPS가 전년보다 줄어든 해 비율 (낮을수록 좋음)", val:r => v(r.eps_years) >= 5 ? -v(r.eps_down) / (r.eps_years - 1) : NaN,
     show:r => v(r.eps_years) >= 5 ? `${r.eps_years - 1}번 중 ${r.eps_down}번` : `실적 자료 ${r.eps_years || 0}년뿐`},
-  fcf: {t:"잉여현금흐름 ÷ 시가총액", val:r => v(r.fcf_yield), show:r => pct(r.fcf_yield), skip:isFin, sane:saneIn(-1, 1)},
+  fcf: {t:"(잉여현금흐름 − 주식보상비용) ÷ 시가총액", val:r => v(r.fcf_sbc_yield), show:r => pct(r.fcf_sbc_yield), skip:isFin, sane:saneIn(-1, 1)},
   capPeg: {t:"PER ÷ 성장률 (성장률은 25%까지만 인정, 낮을수록 좋음)", val:r => -v(r.per) / (Math.min(0.25, v(r.eps_cagr)) * 100), show:r => num(v(r.per) / (Math.min(0.25, v(r.eps_cagr)) * 100)), sane:(x, r) => v(r.per) >= 1},
   range: {t:"EPS 성장률이 25%를 넘은 폭 (작을수록 좋음)", val:r => -Math.max(0, v(r.eps_cagr) - 0.25), show:r => `성장률 ${pct(r.eps_cagr)}`},
   stage: {t:"매출 증가 속도 변화", val:r => ({"둔화":0,"유지":1,"가속":2})[r.stage] ?? NaN, show:r => r.stage || "-", zero:r => r.stage === "둔화"},
@@ -514,21 +527,21 @@ const SCORES = {
     ["keep", 20, "린치는 장기 성장률이 최근에도 유지되는지 보라고 했습니다. 장기 성장률 이상이면 만점입니다."],
     ["steady", 15, "린치는 과거 불황 때 어떻게 버텼는지 보라고 했습니다. 이 사이트는 이익이 줄어든 해가 얼마나 잦았는지로 대신합니다."],
     ["debt", 10, "린치는 재무상태가 튼튼한지 보라고 했습니다."],
-    ["fcf", 10, "린치의 분류별 점검표에는 없습니다. 이익이 실제 현금으로 남는지 보려고 넣었습니다."]]},
+    ["fcf", 10, "린치의 분류별 점검표에는 없습니다. 이익이 실제 현금으로 남는지 보려고 넣었습니다. 버핏이 2015년 주주서한에서 주식보상도 비용이라고 해서 주식보상비용을 뺍니다."]]},
   "중간 성장": {about:"린치에게는 없는 분류입니다. 성장률은 대형우량주와 같지만 시가총액이 $10B보다 작은 회사라, 대형우량주 항목을 쓰되 작은 회사에 더 위험한 부채의 배점을 높였습니다.", items:[
     ["lynch", 25, "린치가 쓴 계산식입니다. 업종 안 비교보다 성장에 비한 가격을 더 크게 봤습니다."],
     ["keep", 20, "린치가 대형우량주에서 보라고 한 항목입니다. 최근 성장률이 장기 성장률 이상이면 만점입니다."],
     ["indPer", 15, "린치는 모든 종목에서 같은 업종보다 PER이 높은지 낮은지 보라고 했습니다."],
     ["steady", 15, "작은 회사는 실적이 들쭉날쭉하기 쉬워 이익이 줄어든 해가 얼마나 잦았는지 봅니다."],
     ["debt", 15, "작은 회사는 어려울 때 돈을 새로 빌리기 힘들어 대형우량주보다 5점 높였습니다."],
-    ["fcf", 10, "린치의 분류별 점검표에는 없습니다. 이익이 실제 현금으로 남는지 보려고 넣었습니다."]]},
+    ["fcf", 10, "린치의 분류별 점검표에는 없습니다. 이익이 실제 현금으로 남는지 보려고 넣었습니다. 버핏이 2015년 주주서한에서 주식보상도 비용이라고 해서 주식보상비용을 뺍니다."]]},
   "고성장": {about:"린치는 고성장주에서 성장률이 20~25%인지, PER이 성장률 근처인지, 확장이 빨라지는지 보라고 했습니다. 이 세 항목에 65점을 주었습니다.", items:[
     ["capPeg", 30, "린치는 PER이 성장률과 비슷하거나 낮은지 보라고 했습니다. 적자에 가까웠던 해와 비교하면 성장률이 수백 %로 나와 무조건 싸 보이므로, 25%까지만 인정합니다."],
     ["range", 20, "린치는 20~25%를 가장 좋아하고 25%를 넘으면 경계했습니다. 25% 이하면 만점이고 많이 넘을수록 깎입니다."],
     ["stage", 15, "린치는 확장이 빨라지는지 느려지는지 보라고 했습니다. 최근 2개 분기 매출 증가율이 그 전 2개 분기보다 5%p 넘게 낮으면 0점입니다."],
     ["sales", 15, "린치의 항목이 아닙니다. 비용을 줄여서가 아니라 매출이 늘어서 이익이 늘었는지 보려고 넣었습니다."],
     ["debt", 10, "린치는 재무상태가 튼튼한지 보라고 했습니다."],
-    ["fcf", 10, "린치의 분류별 점검표에는 없습니다. 이익이 실제 현금으로 남는지 보려고 넣었습니다."]]},
+    ["fcf", 10, "린치의 분류별 점검표에는 없습니다. 이익이 실제 현금으로 남는지 보려고 넣었습니다. 버핏이 2015년 주주서한에서 주식보상도 비용이라고 해서 주식보상비용을 뺍니다."]]},
 };
 const x2 = x => ok(x) ? num(x) + "배" : "-";
 function scoreAll(){
@@ -599,8 +612,11 @@ const COLS = [
   {key:"peg", label:"PEG", num:true, f:x => num(x, 2), help:"PER ÷ EPS 연평균 성장률(%). 1 이하면 성장 대비 싸다는 뜻"},
   {key:"eps_q_growth", label:"EPS 증가율", num:true, f:x => pct(x, true), help:"최근 분기 EPS, 전년 동기 대비"},
   {key:"rev_q_growth", label:"매출 증가율", num:true, f:x => pct(x, true), help:"최근 분기 매출, 전년 동기 대비"},
-  {key:"fcf_yield", label:"FCF 수익률", num:true, f:x => pct(x), help:"최근 회계연도 잉여현금흐름 ÷ 시가총액. 높을수록 시가총액에 비해 현금을 많이 법니다"},
+  {key:"fcf_sbc_yield", label:"FCF 수익률", num:true, f:x => pct(x), help:"최근 회계연도 (잉여현금흐름 − 주식보상비용) ÷ 시가총액. 직원에게 주식으로 준 보수도 비용으로 보고 뺐습니다. 빼기 전 값은 상세 화면의 가치평가·재무 탭에 있습니다"},
   {key:"buyback_yield", label:"자사주 매입", num:true, f:x => pct(x), help:"최근 회계연도 자사주 매입액 ÷ 시가총액"},
+  {key:"shares_5y", label:"5년 주식 수", num:true, f:x => pct(x, true), help:"희석주식 수의 5년 변화. 마이너스면 새로 발행한 주식보다 사들인 주식이 많았다는 뜻"},
+  {key:"int_cover", label:"이자보상", num:true, f:x => x1(x), help:"이자보상배율: 최근 회계연도 영업이익 ÷ 이자비용. 1배 미만이면 영업이익으로 이자를 다 내지 못한다는 뜻. 금융회사는 계산하지 않음"},
+  {key:"ptbv", label:"무형 뺀 PBR", num:true, f:x => num(x, 2), help:"시가총액 ÷ (자본 − 우선주 − 영업권 − 무형자산). 자본이 0 이하로 남으면 빈칸"},
   {key:"wc", label:"경고", num:true, help:"상세 화면의 체크리스트 탭에서 내용을 볼 수 있습니다"},
 ];
 function head(){
@@ -826,6 +842,9 @@ function checklist(r, d){
   const ny = v(r.eps_years), loss = ny - v(r.eps_pos);
   add("해마다 이익이 났는가", !(ny >= 3) ? "-" : loss > 0 || !(v(r.eps_ttm) > 0) ? "주의" : r.eps_down <= ny / 3 ? "충족" : "보통",
       ok(ny) ? `최근 ${ny}년 중 적자 ${loss}년, EPS가 줄어든 해 ${r.eps_down}번 (적자가 없고 줄어든 해가 3분의 1 이하면 충족)` : "-");
+  const ic = v(r.int_cover);
+  if (r.gics_ko !== "금융") add("영업이익으로 이자를 충분히 낼 수 있는가", !ok(ic) ? "-" : ic < 1 ? "주의" : ic >= 3 ? "충족" : "보통",
+      ok(ic) ? `영업이익이 이자비용의 ${num(ic, 1)}배 (이 사이트 기준: 3배 이상이면 충족, 1배 미만이면 주의)` : "이자비용 공시가 없음");
   const ds = v(r.debt_share);
   add("부채가 자본보다 충분히 적은가", !ok(ds) ? "-" : ds <= 0.25 ? "충족" : ds <= 0.5 ? "보통" : "주의", `부채 ÷ (부채 + 자본) ${pct(ds)} (린치가 보통으로 본 25% 이하면 충족, 50% 초과면 주의)`);
   add("빚을 다 갚고도 현금이 남는가", !ok(r.net_cash_ratio) ? "-" : r.net_cash_ratio > 0 ? "충족" : "보통", `현금 − 부채가 시가총액의 ${pct(r.net_cash_ratio)}`);
@@ -973,9 +992,14 @@ async function renderDetail(){
       ["PEG", num(r.peg), "PER ÷ 이익 성장률. 린치는 0.5면 매력적, 1이면 적정, 2를 넘으면 불리하다고 봄"],
       ["린치 비율", num(r.lynch_ratio), "(성장률 + 배당수익률) ÷ PER. 린치는 1 미만은 나쁨, 1.5는 괜찮음, 2 이상을 찾으라고 함"],
       ["FCF 수익률", pct(r.fcf_yield), "잉여현금흐름 ÷ 시가총액. 10%면 시가총액 100원당 한 해 현금 10원을 남긴 것"],
+      ["주식보상을 뺀 FCF 수익률", pct(r.fcf_sbc_yield), ok(r.sbc) ? `주식보상비용 ${money(r.sbc)}을 뺀 값. 버핏은 2015년 주주서한에서 주식보상도 비용이라고 함` : "주식보상비용 공시가 없음"],
       ["PBR", num(r.pbr), "시가총액 ÷ 자기자본. 브랜드나 특허처럼 장부에 없는 자산이 많으면 높게 나옴"],
+      ["무형자산을 뺀 PBR", v(r.tangible) <= 0 ? "자본이 0 이하" : num(r.ptbv), ok(r.intang) ? `영업권과 무형자산 ${money(r.intang)}을 뺌. 비싸게 인수한 회사가 싸 보이는지 확인. 브랜드가 중요한 회사는 높게 나옴` : "영업권과 무형자산 공시가 없어 우선주만 뺌"],
       ["시총 대비 순현금", pct(r.net_cash_ratio), "(현금 − 부채) ÷ 시가총액. 플러스면 빚을 다 갚고도 현금이 남음"],
       ["부채비율 (부채 ÷ 자본)", num(r.debt_to_equity), "린치가 보통으로 본 비율은 자본 75 : 부채 25, 즉 0.33"],
+      ...(r.gics_ko === "금융" ? [] : [["이자보상배율", x1(r.int_cover), "영업이익 ÷ 이자비용 (최근 회계연도). 1배 미만이면 영업이익으로 이자를 다 내지 못함"]]),
+      ...(r.bank ? [["효율성비율", pct(r.efficiency), `이자 외 비용 ÷ (순이자수익 + 비이자수익). 낮을수록 좋음. 은행 중앙값 ${pct(mkt("bank_eff"))}`],
+        ["무형자산을 뺀 ROE", pct(r.rotce), `최근 4개 분기 순이익 ÷ 무형자산을 뺀 보통주 자본. 은행 중앙값 ${pct(mkt("bank_rotce"))}`]] : []),
       ["단기 상환 부채 비중", pct(r.short_debt_share), "전체 부채 중 1년 안에 갚아야 하는 비율"],
       ["유동비율", num(r.current_ratio), "유동자산 ÷ 유동부채"],
       ["당좌비율", num(r.quick_ratio), "재고를 뺀 유동자산 ÷ 유동부채"],
@@ -991,7 +1015,7 @@ async function renderDetail(){
     const ins = (d && d.insiders) || null;
     panel.appendChild(table(["항목","값"], [
       ["자사주 매입액 (최근 회계연도)", money(r.buyback)], ["자사주 매입 수익률", pct(r.buyback_yield)],
-      ["희석주식 수 변화 (전년 대비)", pct(r.shares_change, true)], ["배당수익률", pct(r.div_yield)], ["배당성향", pct(r.payout)],
+      ["희석주식 수 변화 (전년 대비)", pct(r.shares_change, true)], ["희석주식 수 변화 (5년)", pct(r.shares_5y, true)], ["배당수익률", pct(r.div_yield)], ["배당성향", pct(r.payout)],
       ["연속 배당 증가", (r.div_streak || 0) + "년" + (r.div_streak ? " (최근 6년 자료 기준)" : "")],
       ...(!showYahoo() ? [] : [["내부자 매수 (최근 6개월)", ins ? `${ins.buyers}명, ${ins.buy_count}건` : "-"],
       ["경영진 지분율", pct(d ? d.insider_pct : null)], ["기관 보유 비율", pct(d ? d.inst_pct : null)],
@@ -1038,11 +1062,11 @@ function downloadCsv(){
   const view = filtered();
   const cols = [["ticker","티커"],["name","종목명"],["cls","린치 분류"],[r => ok(r.score) ? Math.round(r.score) : null,"분류 점수(100점)"],["rank","분류 안 순위"],["tier","시총 분류"],["market_cap","시가총액($)"],["gics_ko","섹터"],
     ["industry","산업"],["price","주가"],["per","PER"],["peg","PEG"],["lynch_ratio","린치 비율"],["eps_cagr","EPS 연평균 성장률"],
-    ["eps_q_growth","EPS 증가율(최근 분기)"],["rev_q_growth","매출 증가율(최근 분기)"],["fcf_yield","FCF 수익률"],["buyback_yield","자사주 매입 수익률"],
+    ["eps_q_growth","EPS 증가율(최근 분기)"],["rev_q_growth","매출 증가율(최근 분기)"],["fcf_yield","FCF 수익률"],["fcf_sbc_yield","주식보상을 뺀 FCF 수익률"],["int_cover","이자보상배율"],["shares_5y","5년 주식 수 변화"],["ptbv","무형자산을 뺀 PBR"],["efficiency","은행 효율성비율"],["rotce","은행 무형자산을 뺀 ROE"],["buyback_yield","자사주 매입 수익률"],
     ["shares_change","주식 수 변화"],["div_yield","배당수익률"],["payout","배당성향"],["div_streak","연속 배당 증가(년)"],
     ["op_income_margin","영업이익률"],["net_income_margin","순이익률"],["pretax_margin","세전이익률"],["pbr","PBR"],
     ["net_cash_ratio","시총 대비 순현금"],["debt_to_equity","부채비율(부채/자본)"],["current_ratio","유동비율"],["wc","경고 수"],
-    ...LENSES.map((L, i) => [r => STATE[String(r.guru || "NNNNNNN")[i]], L.name])];
+    ...LENSES.map(L => [r => STATE[guruOf(r, L.id)], L.name])];
   const esc = x => { const s = x == null || (typeof x === "number" && Number.isNaN(x)) ? "" : String(x); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
   const lines = [cols.map(c => c[1]).join(",")].concat(view.map(r => cols.map(([k]) => esc(typeof k === "function" ? k(r) : r[k])).join(",")));
   const blob = new Blob(["\ufeff" + lines.join("\n")], {type:"text/csv;charset=utf-8"});

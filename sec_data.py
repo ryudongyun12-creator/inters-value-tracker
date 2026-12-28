@@ -94,6 +94,12 @@ FLOW_A = {   # 연간만 (현금흐름표 항목은 분기 단독 수치가 공�
     "dep": (["Depreciation"], "USD"),
     "amort": (["AmortizationOfIntangibleAssets"], "USD"),
     "interest": (["InterestExpense", "InterestExpenseNonoperating", "InterestExpenseDebt"], "USD"),
+    "interest_paid": (["InterestPaidNet", "InterestPaid"], "USD"),       # 이자비용을 따로 적지 않는 회사에 대신 씀
+    "sbc": (["ShareBasedCompensation", "AllocatedShareBasedCompensationExpense"], "USD"),
+    # 은행
+    "nii": (["InterestIncomeExpenseNet"], "USD"),
+    "nonint_income": (["NoninterestIncome"], "USD"),
+    "nonint_expense": (["NoninterestExpense"], "USD"),
     "buyback": (["PaymentsForRepurchaseOfCommonStock", "PaymentsForRepurchaseOfEquity"], "USD"),
     "dps": (["CommonStockDividendsPerShareDeclared", "CommonStockDividendsPerShareCashPaid"], "USD-per-shares"),
     "shares": (["WeightedAverageNumberOfDilutedSharesOutstanding"], "shares"),
@@ -117,12 +123,22 @@ INSTANT = {  # 재무상태표 (분기말 시점)
     "equity_nci": (["StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest"], "USD"),
     "minority": (["MinorityInterest"], "USD"),
     "preferred": (["PreferredStockValue"], "USD"),
+    "preferred_full": (["PreferredStockIncludingAdditionalPaidInCapitalNetOfDiscount",
+                        "PreferredStockIncludingAdditionalPaidInCapital"], "USD"),      # 대형 은행이 주로 씀
+    "goodwill": (["Goodwill"], "USD"),
+    "intang": (["IntangibleAssetsNetExcludingGoodwill"], "USD"),
+    "intang_finite": (["FiniteLivedIntangibleAssetsNet"], "USD"),
+    "intang_indef": (["IndefiniteLivedIntangibleAssetsExcludingGoodwill"], "USD"),
+    "intang_all": (["IntangibleAssetsNetIncludingGoodwill"], "USD"),
     "ppe": (["PropertyPlantAndEquipmentNet",
              "PropertyPlantAndEquipmentAndFinanceLeaseRightOfUseAssetAfterAccumulatedDepreciationAndAmortization"], "USD"),
 }
 # 10년 기준에 쓰는 항목은 더 길게 받음 (나머지는 연간 7년, 재무상태표 6개 분기)
 LONG_ANNUAL = {"eps": 12, "net_income": 12, "dps": 12, "shares": 12}
 LONG_INSTANT = {"equity": 48, "assets": 16, "ltd_total": 12, "ltd_noncurrent": 12, "cur_assets": 12, "cur_liab": 12}
+
+# 은행 전용 지표를 계산하는 업종 (Nasdaq 분류)
+BANK_INDUSTRIES = ["Major Banks", "Savings Institutions", "Banks", "Commercial Banks"]
 
 DAY = dt.timedelta(days=1)
 
@@ -624,6 +640,8 @@ def compute_company(cik, flows, insts, splits=None, now=None):
     ocf, capex = last_annual("ocf"), last_annual("capex")
     same_year = ocf and capex and abs((capex[1] - ocf[1]).days) <= 20
     m["fcf"] = ocf[2] - capex[2] if same_year else np.nan
+    sbc = _near(series["sbc"][0], ocf[1], 20) if ocf else np.nan      # 잉여현금흐름과 같은 회계연도의 주식보상비용
+    m["sbc"] = sbc if sbc >= 0 else np.nan
     capex_a = series["capex"][0]
     m["capex_growth"] = _growth(capex_a[-1][2], capex_a[-2][2]) if len(capex_a) >= 2 else np.nan
     bb = last_annual("buyback")
@@ -631,6 +649,8 @@ def compute_company(cik, flows, insts, splits=None, now=None):
     sh = series["shares"][0]
     m["shares_change"] = _growth(sh[-1][2], sh[-2][2]) if len(sh) >= 2 else np.nan
     m["shares_latest"] = sh[-1][2] if sh else np.nan
+    j5 = _find_prior(sh, len(sh) - 1, years=5, tol=8) if sh else None
+    m["shares_5y"] = _growth(sh[-1][2], sh[j5][2]) if j5 is not None else np.nan
 
     dps = series["dps"][0]
     recent_div = bool(dps) and (dt.date.today() - dps[-1][1]).days <= 550
@@ -698,6 +718,9 @@ def compute_company(cik, flows, insts, splits=None, now=None):
     m["cash_total"] = cash_total
 
     long_term(m, series, bs, bal, debt, cash_total)
+    m["intang"] = intangibles(bs, ref)
+    full = bs["preferred_full"]
+    m["preferred"] = max(z(bal("preferred")), full[-1][2] if full and (ref - full[-1][1]).days <= 380 else 0.0)
     if recent_shares and series["eps"][1][-1][1] >= (series["shares"][0][-1][1] if series["shares"][0] else dt.date.min):
         m["shares_now"] = recent_shares
 
@@ -710,6 +733,67 @@ def compute_company(cik, flows, insts, splits=None, now=None):
 def _near(rows, target, tol=45):
     hits = [(abs((e - target).days), v) for _, e, v in rows if abs((e - target).days) <= tol]
     return min(hits)[1] if hits else np.nan
+
+
+def interest_cover(op, pretax, interest):
+    """영업이익 ÷ 이자비용. 영업이익을 적지 않는 회사는 세전이익 + 이자비용으로 대신함."""
+    if not interest > 0:
+        return np.nan
+    return (pretax + interest if np.isnan(op) else op) / interest
+
+
+INTEREST_TAGS = ["InterestExpense", "InterestExpenseNonoperating", "InterestExpenseDebt", "InterestExpenseOperating",
+                 "InterestAndDebtExpense", "InterestPaidNet", "InterestPaid"]
+
+
+def fill_interest_cover(client, records):
+    """frames API에는 일부 회사의 이자비용이 빠져 있어(알파벳, 엔비디아 등) 부채가 있는데 값이 빈 회사만 따로 받음."""
+    todo = {}
+    for m in records:
+        parts = m.pop("cover_parts", None)
+        if parts and m["gics"] != "Financials" and _num(m["debt"]) > 0:
+            todo.setdefault(m["cik"], []).append((m, parts))
+    done = 0
+    for cik, items in todo.items():
+        try:
+            js = client.get_json(f"https://data.sec.gov/api/xbrl/companyfacts/CIK{cik:010d}.json")
+        except Exception:
+            continue
+        facts = ((js or {}).get("facts") or {}).get("us-gaap") or {}
+        end, op, pretax = items[0][1]
+
+        def annual(tags, positive=False):
+            for tag in tags:
+                hits = [f["val"] for f in facts.get(tag, {}).get("units", {}).get("USD", [])
+                        if f.get("start") and abs((_date(f["end"]) - end).days) <= 20
+                        and 330 <= (_date(f["end"]) - _date(f["start"])).days <= 400 and (f["val"] > 0 or not positive)]
+                if hits:
+                    return hits[-1]
+            return np.nan
+
+        op = annual(FLOW_Q["op_income"][0]) if np.isnan(op) else op
+        pretax = annual(FLOW_Q["pretax"][0]) if np.isnan(pretax) else pretax
+        cover = interest_cover(op, pretax, annual(INTEREST_TAGS, True))
+        for m, _ in items:
+            m["int_cover"] = cover
+        done += not np.isnan(cover)
+    print(f"이자비용 보충: {len(todo)}개 회사 중 {done}개", flush=True)
+
+
+def intangibles(bs, ref):
+    """영업권 + 무형자산. 분기보고서에 따로 적지 않는 회사가 있어 1년 안의 최근 값을 씀. 공시가 없으면 NaN."""
+    def last(key):
+        rows = bs[key]
+        return rows[-1][2] if rows and (ref - rows[-1][1]).days <= 380 else np.nan
+
+    def total(*xs):
+        return np.nan if all(np.isnan(x) for x in xs) else sum(x for x in xs if not np.isnan(x))
+
+    other = last("intang")
+    if np.isnan(other):
+        other = total(last("intang_finite"), last("intang_indef"))
+    parts = total(last("goodwill"), other)
+    return last("intang_all") if np.isnan(parts) else parts
 
 
 def long_term(m, series, bs, bal, debt, cash_total):
@@ -788,6 +872,19 @@ def long_term(m, series, bs, bal, debt, cash_total):
     m["capital"] = max(0.0, (ca - cash_total) - (cl - st)) + bal("ppe") if not np.isnan(ca - cash_total - cl) else nan
     op = m["op_income_ttm"]
     m["ebit"] = m["pretax_ttm"] + z(at("interest")) if np.isnan(_num(op)) else op
+
+    # 이자보상배율: 같은 회계연도의 영업이익 ÷ 이자비용
+    interest = at("interest") if at("interest") > 0 else at("interest_paid")
+    m["int_cover"] = interest_cover(at("op_income"), at("pretax"), interest)
+    if np.isnan(m["int_cover"]) and ni_a:      # frames에서 빠진 회사는 run_scan이 회사별 자료로 채움
+        m["cover_parts"] = (ni_a[-1][1], at("op_income"), at("pretax"))
+
+    # 은행 효율성비율: 이자 외 비용 ÷ (순이자수익 + 비이자수익)
+    cost = series["nonint_expense"][0][-1:]
+    income = sum(_near(series[k][0], cost[0][1], 20) for k in ("nii", "nonint_income")) if cost else nan
+    eff = cost[0][2] / income if income > 0 else nan
+    m["efficiency"] = eff if 0.1 <= eff <= 3 else nan          # 범위를 벗어나면 항목이 잘못 잡힌 것으로 봄
+
     m["fscore"] = piotroski(series, bs, at, ni_a, sh_a) if ni_a else "N" * 9
 
 
@@ -845,8 +942,15 @@ def add_valuation(df, tnx=None):
     df["pe3"] = price / pos(eps("eps3"))
     df["div_yield"] = (eps("dps") / price).fillna(0.0)
     df["fcf_yield"] = df["fcf"] / cap
+    df["fcf_sbc_yield"] = (df["fcf"] - df["sbc"]) / cap
     df["buyback_yield"] = df["buyback"] / cap
     df["pbr"] = cap / pos(df["equity"])
+    # 유형자본 = 자본 - 우선주 - 영업권 - 무형자산 (영업권·무형자산 공시가 없으면 0으로 봄)
+    df["tangible"] = df["equity"] - df["preferred"].fillna(0) - df["intang"].fillna(0)
+    df["ptbv"] = cap / pos(df["tangible"])
+    df["bank"] = df["gics_ko"].eq("금융") & df["industry"].isin(BANK_INDUSTRIES)
+    df["rotce"] = (eps("eps_ttm") / price * cap / pos(df["tangible"])).where(df["bank"])
+    df["int_cover"] = df["int_cover"].where(df["gics_ko"] != "금융")      # 금융회사의 이자는 영업 원가라 뜻이 다름
     df["net_cash_ratio"] = (df["cash_total"] - df["debt"]) / cap
     df["oe_low_yield"], df["oe_high_yield"] = df["oe_low"] / cap, df["oe_high"] / cap
     df["ey"] = df["ebit"] / pos(cap + df["ev_add"])
@@ -869,7 +973,7 @@ def add_valuation(df, tnx=None):
 NUM_BASE = ["price", "market_cap", "shares_now", "eps_ttm", "eps3", "eps10_first", "eps10_last", "eps_cagr", "dps", "fcf",
             "buyback", "equity", "cash_total", "debt", "oe_low", "oe_high", "ebit", "ev_add", "capital", "pretax_margin",
             "ncav", "nca", "ltd", "ocf", "roe_avg", "roe_min", "debt_share", "current_ratio", "inventory_growth",
-            "rev_ttm_growth"]
+            "rev_ttm_growth", "sbc", "intang", "preferred", "efficiency", "int_cover"]
 
 
 def quote(symbol):
@@ -1091,11 +1195,14 @@ def run_scan(progress=_noop, today=None, universe_path=None):
             if not m:
                 continue
             m["split_unknown"] = cik in split_map and split_map[cik] is None
+            if m["split_unknown"] or not -0.9 <= m["shares_5y"] <= 9:     # 분할이나 단위 오류와 구분할 수 없음
+                m["shares_5y"] = np.nan
             m.update({"ticker": row.ticker, "name": clean_name(row.name), "cik": cik, "price": row.price,
                       "market_cap": mcap, "gics": row.gics, "industry": row.industry, "foreign": bool(row.foreign)})
             records.append(m)
     del frame
     gc.collect()
+    fill_interest_cover(client, records)
 
     if errors:
         print(f"계산하지 못한 종목 {len(errors)}개. 예: {errors[:3]}", flush=True)
@@ -1164,6 +1271,8 @@ EXPORT_COLS = [
     "eps_years", "eps_pos", "eps_down", "eps3", "eps10_first", "eps10_last", "div_years", "roe_years", "roe_avg", "roe_min",
     "pe3", "nca", "ltd", "ncav", "ocf", "fcf", "equity", "cash_total", "debt", "shares_now", "oe_low", "oe_high",
     "oe_low_yield", "oe_high_yield", "ebit", "ev_add", "capital", "ey", "roc", "gb_rank", "fscore",
+    "sbc", "fcf_sbc_yield", "shares_5y", "int_cover", "intang", "preferred", "tangible", "ptbv",
+    "bank", "efficiency", "rotce",
 ]
 
 
